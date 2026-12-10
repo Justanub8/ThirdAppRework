@@ -1,7 +1,8 @@
 import { TouchableOpacity, View, StyleSheet } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import * as React from 'react';
 import { IMessage } from '~/interfaces';
-import { BaseText } from '~/components/rn-components';
+import { BaseText, LinkText } from '~/components/rn-components';
 import { useAuthStore } from '~/hooks';
 import dayjs from 'dayjs';
 import { Typography } from '~/constants';
@@ -30,7 +31,9 @@ interface MessageProps {
   onForward?: (message: IMessage) => void;
   onEdit?: (message: IMessage) => void;
   onSelectEmoji?: (message: IMessage, emoji: string) => void;
+  onPressReplyQuote?: (seq: number) => void;
   onRetry?: (message: IMessage) => void;
+  receiptLabel?: string;
 }
 
 const Message = ({
@@ -51,6 +54,7 @@ const Message = ({
   onRetry,
 }: MessageProps) => {
   const storeUserId = useAuthStore(state => state.user?.id);
+  const { t } = useTranslation();
   const userId = currentUserId || storeUserId;
   const senderObj =
     item.sender || (typeof item.senderId === 'object' ? item.senderId : null);
@@ -102,7 +106,7 @@ const Message = ({
     if (isDeleted) {
       return (
         <BaseText typography={Typography.bodySemiBold.large} color={'#cdcaca'}>
-          Tin nhắn đã bị xoá
+          {t('messaging.message.deleted')}
         </BaseText>
       );
     }
@@ -143,10 +147,13 @@ const Message = ({
 
         {hasContent ? (
           <View>
-            <BaseText
+            <LinkText
               color={
                 isOnlyEmoji ? undefined : isMyMessage ? '#FFFFFF' : '#000000'
               }
+              // Theme blue would vanish on the blue bubble of own messages.
+              linkColor={isMyMessage ? '#FFFFFF' : undefined}
+              onLinkLongPress={handleLongPress}
               typography={
                 isOnlyEmoji ? undefined : Typography.bodyRegular.medium
               }
@@ -156,7 +163,7 @@ const Message = ({
               ]}
             >
               {item.content}
-            </BaseText>
+            </LinkText>
           </View>
         ) : null}
       </>
@@ -191,7 +198,7 @@ const Message = ({
           typography={Typography.bodyRegular.xSmall}
           style={styles.editedText}
         >
-          Đã chỉnh sửa
+          {t('messaging.message.edited')}
         </BaseText>
       ) : null}
 
@@ -201,7 +208,7 @@ const Message = ({
           typography={Typography.bodyRegular.xSmall}
           style={styles.editedText}
         >
-          Đã ghim
+          {t('messaging.message.pinned')}
         </BaseText>
       ) : null}
 
@@ -211,7 +218,7 @@ const Message = ({
           typography={Typography.bodyRegular.xSmall}
           style={styles.editedText}
         >
-          Đang gửi...
+          {t('messaging.message.sending')}
         </BaseText>
       ) : null}
 
@@ -225,7 +232,7 @@ const Message = ({
           activeOpacity={0.7}
         >
           <BaseText color="#FF3B30" typography={Typography.bodyRegular.xSmall}>
-            Gửi thất bại • Chạm để thử lại
+            {t('messaging.message.failedRetry')}
           </BaseText>
         </TouchableOpacity>
       ) : null}

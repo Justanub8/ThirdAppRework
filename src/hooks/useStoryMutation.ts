@@ -1,3 +1,4 @@
+import { t } from '~/locales/i18n';
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import { storyApi } from '~/api';
@@ -52,8 +53,10 @@ export const useStoryMutation = () => {
     },
     onError: (error: any) => {
       const msg =
-        error?.response?.data?.message || error?.message || 'Lỗi tạo tin';
-      Alert.alert('Lỗi tạo tin', msg);
+        error?.response?.data?.message ||
+        error?.message ||
+        t('create.story.mutationError');
+      Alert.alert(t('create.story.mutationError'), msg);
     },
   });
 

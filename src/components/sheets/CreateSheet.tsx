@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import React from 'react';
 import { useTheme, Theme } from '~/hooks';
@@ -10,6 +11,7 @@ import { Typography } from '~/constants';
 import { Navigation } from '~/utils';
 
 const CreateSheet = (props: SheetProps<'CreateSheet'>) => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = getStyles(theme);
   return (
@@ -23,7 +25,7 @@ const CreateSheet = (props: SheetProps<'CreateSheet'>) => {
     >
       <View style={{ flex: 1 }}>
         <View style={styles.header}>
-          <BaseText style={styles.title}>Tạo mới</BaseText>
+          <BaseText style={styles.title}>{t('create.sheet.title')}</BaseText>
         </View>
         <TouchableOpacity
           style={styles.item}
@@ -33,7 +35,9 @@ const CreateSheet = (props: SheetProps<'CreateSheet'>) => {
             Navigation.goToSelectPostMedia();
           }}
         >
-          <BaseText typography={Typography.bodyBold.large}>Bài viết</BaseText>
+          <BaseText typography={Typography.bodyBold.large}>
+            {t('create.sheet.post')}
+          </BaseText>
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.item}
@@ -43,16 +47,18 @@ const CreateSheet = (props: SheetProps<'CreateSheet'>) => {
             Navigation.goToSelectStoryMedia();
           }}
         >
-          <BaseText typography={Typography.bodyBold.large}>Tin</BaseText>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.item}>
           <BaseText typography={Typography.bodyBold.large}>
-            Tin nổi bật
+            {t('create.sheet.story')}
           </BaseText>
         </TouchableOpacity>
         <TouchableOpacity style={styles.item}>
           <BaseText typography={Typography.bodyBold.large}>
-            Video trực tiếp
+            {t('create.sheet.highlight')}
+          </BaseText>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.item}>
+          <BaseText typography={Typography.bodyBold.large}>
+            {t('create.sheet.live')}
           </BaseText>
         </TouchableOpacity>
         <TouchableOpacity
@@ -63,7 +69,9 @@ const CreateSheet = (props: SheetProps<'CreateSheet'>) => {
             Navigation.goToSelectReelMedia();
           }}
         >
-          <BaseText typography={Typography.bodyBold.large}>Reels</BaseText>
+          <BaseText typography={Typography.bodyBold.large}>
+            {t('create.sheet.reel')}
+          </BaseText>
         </TouchableOpacity>
       </View>
     </ActionSheet>

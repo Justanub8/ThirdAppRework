@@ -1,3 +1,4 @@
+import { t } from '~/locales/i18n';
 import { Alert } from 'react-native';
 import { launchImageLibrary } from 'react-native-image-picker';
 
@@ -21,7 +22,7 @@ export interface PickedMedia {
  */
 export const pickMedia = async (
   mediaType: PickMediaType = 'all',
-  selectionLimit: number = 1
+  selectionLimit: number = 1,
 ): Promise<PickedMedia | null> => {
   try {
     const res = await launchImageLibrary({
@@ -42,7 +43,7 @@ export const pickMedia = async (
     if (res.errorCode) {
       console.log('pickMedia error:', res.errorCode, res.errorMessage);
       if (res.errorCode === 'permission') {
-        Alert.alert('Lỗi', 'Ứng dụng không có quyền truy cập thư viện ảnh.');
+        Alert.alert(t('common.error'), t('create.media.noLibraryPermission'));
       }
       return null;
     }

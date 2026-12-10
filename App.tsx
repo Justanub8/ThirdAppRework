@@ -1,3 +1,5 @@
+/* eslint-disable react-native/no-inline-styles */
+import '~/locales/i18n';
 import { GlobalAlert, GlobalLoading, GlobalToast } from '~/components/globals';
 import { SheetProvider, SheetManager } from 'react-native-actions-sheet';
 import '~/components/sheets/sheets';
@@ -23,22 +25,22 @@ const App = () => {
               <SheetProvider>
                 <SocketProvider>
                   <CallProvider>
-                      <View style={{ flex: 1 }}>
-                        <NavigationContainer
-                          ref={navigationRef}
-                          onStateChange={() => {
-                            SheetManager.hideAll();
-                          }}
-                        >
-                          <RootNavigator />
-                        </NavigationContainer>
-                        <GlobalToast />
-                        <GlobalLoading />
-                        <GlobalAlert />
-                      </View>
-                    </CallProvider>
-                  </SocketProvider>
-                </SheetProvider>
+                    <View style={{ flex: 1 }}>
+                      <NavigationContainer
+                        ref={navigationRef}
+                        onStateChange={() => {
+                          SheetManager.hideAll();
+                        }}
+                      >
+                        <RootNavigator />
+                      </NavigationContainer>
+                      <GlobalToast />
+                      <GlobalLoading />
+                      <GlobalAlert />
+                    </View>
+                  </CallProvider>
+                </SocketProvider>
+              </SheetProvider>
             </GestureHandlerRootView>
           </SafeAreaProvider>
         </View>

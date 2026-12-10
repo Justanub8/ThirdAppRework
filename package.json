@@ -25,6 +25,7 @@
     "emoji-regex": "^11.0.0",
     "heic-convert": "^2.1.0",
     "i18next": "^26.3.6",
+    "linkify-it": "^6.1.0",
     "lodash": "^4.18.1",
     "millify": "^6.1.0",
     "react": "19.2.3",

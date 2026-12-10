@@ -11,14 +11,16 @@ import FastImage from '@d11/react-native-fast-image';
 import { images } from '~/assets/images';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { TextButton, PrimaryButton } from '~/components/buttons';
-import { PrimaryInput } from '~/components/inputs';
+import { DismissKeyboardView, PrimaryInput } from '~/components/inputs';
 import { SizedBox } from '~/components/separate-components';
 import { BaseText } from '~/components/rn-components';
 import { FacebookIcon } from '~/assets/svgs';
 import { useLogin, useTheme, Theme } from '~/hooks';
 import { Navigation } from '~/utils';
+import { useTranslation } from 'react-i18next';
 
 const Login = () => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
   const [email, setEmail] = useState('');
@@ -30,81 +32,87 @@ const Login = () => {
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboardAvoid}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+      <DismissKeyboardView style={styles.keyboardAvoid}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.keyboardAvoid}
         >
-          <FastImage
-            source={images.logo_transparent}
-            resizeMode="contain"
-            style={styles.logo}
-          />
-          <PrimaryInput
-            value={email}
-            placeholder="Email"
-            onChangeText={setEmail}
-            autoCorrect={false}
-            autoCapitalize="none"
-            style={styles.inputField}
-          />
-          <SizedBox height={16} />
-          <PrimaryInput
-            value={password}
-            placeholder="Password"
-            onChangeText={setPassword}
-            autoCorrect={false}
-            autoCapitalize="none"
-            secureTextEntry
-            onSubmitEditing={onLogin}
-            style={styles.inputField}
-          />
-          <SizedBox height={16} />
-          <TextButton
-            title="Forgot Password?"
-            color={theme.blue}
-            style={styles.alignEnd}
-          />
-          <SizedBox height={36} />
-          <PrimaryButton title="Login" onPress={onLogin} />
-          <SizedBox height={36} />
-          <View style={styles.facebookRow}>
-            <FacebookIcon height={20} width={20} color={theme.facebookBlue} />
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+          >
+            <FastImage
+              source={images.logo_transparent}
+              resizeMode="contain"
+              style={styles.logo}
+            />
+            <PrimaryInput
+              value={email}
+              placeholder={t('auth.login.email')}
+              onChangeText={setEmail}
+              autoCorrect={false}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              returnKeyType="next"
+            />
+            <SizedBox height={16} />
+            <PrimaryInput
+              value={password}
+              placeholder={t('auth.login.password')}
+              onChangeText={setPassword}
+              autoCorrect={false}
+              autoCapitalize="none"
+              secureTextEntry
+              returnKeyType="go"
+              onSubmitEditing={onLogin}
+            />
+            <SizedBox height={16} />
             <TextButton
-              title="Login with Facebook"
+              title={t('auth.login.forgotPassword')}
               color={theme.blue}
-              style={styles.alignCenter}
+              style={styles.alignEnd}
             />
-          </View>
-          <SizedBox height={24} />
-          <View style={styles.orDividerRow}>
-            <SizedBox
-              height={1}
-              backgroundColor={theme.divider}
-              width={'40%'}
-            />
-            <BaseText color={theme.grey}>OR</BaseText>
-            <SizedBox
-              height={1}
-              backgroundColor={theme.divider}
-              width={'40%'}
-            />
-          </View>
-          <SizedBox height={24} />
-          <View style={styles.signUpRow}>
-            <BaseText color={theme.muted}>Don't have an account?</BaseText>
-            <TextButton
-              title="Sign up."
-              color={theme.blue}
-              onPress={() => Navigation.goToSignUp()}
-            />
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+            <SizedBox height={36} />
+            <PrimaryButton title={t('auth.login.submit')} onPress={onLogin} />
+            <SizedBox height={36} />
+            <View style={styles.facebookRow}>
+              <FacebookIcon height={20} width={20} color={theme.facebookBlue} />
+              <TextButton
+                title={t('auth.login.withFacebook')}
+                color={theme.blue}
+                style={styles.alignCenter}
+              />
+            </View>
+            <SizedBox height={24} />
+            <View style={styles.orDividerRow}>
+              <SizedBox
+                height={1}
+                backgroundColor={theme.divider}
+                width={'40%'}
+              />
+              <BaseText color={theme.grey}>{t('auth.login.or')}</BaseText>
+              <SizedBox
+                height={1}
+                backgroundColor={theme.divider}
+                width={'40%'}
+              />
+            </View>
+            <SizedBox height={24} />
+            <View style={styles.signUpRow}>
+              <BaseText color={theme.muted}>
+                {t('auth.login.noAccount')}
+              </BaseText>
+              <TextButton
+                title={t('auth.login.signUpLink')}
+                color={theme.blue}
+                onPress={() => Navigation.goToSignUp()}
+              />
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </DismissKeyboardView>
     </SafeAreaView>
   );
 };
@@ -127,9 +135,6 @@ const getStyles = (theme: Theme) =>
       alignSelf: 'center',
       width: 200,
       height: 180,
-    },
-    inputField: {
-      paddingLeft: 8,
     },
     alignEnd: {
       alignSelf: 'flex-end',

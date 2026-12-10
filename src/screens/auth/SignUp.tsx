@@ -17,8 +17,11 @@ import { SizedBox } from '~/components/separate-components';
 import { BaseText, BaseTextInput } from '~/components/rn-components';
 import { FacebookIcon } from '~/assets/svgs';
 import { useAuthMutation, useTheme, Theme } from '~/hooks';
+import { DismissKeyboardView } from '~/components/inputs';
+import { useTranslation } from 'react-i18next';
 
 const SignUp = () => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = React.useMemo(() => getStyles(theme), [theme]);
   const [email, setEmail] = React.useState('');
@@ -42,125 +45,130 @@ const SignUp = () => {
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboardAvoid}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+      <DismissKeyboardView style={styles.keyboardAvoid}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.keyboardAvoid}
         >
-          <FastImage
-            source={images.logo_transparent}
-            resizeMode="contain"
-            style={styles.logo}
-          />
-          <View style={styles.facebookRow}>
-            <FacebookIcon height={24} width={24} color={theme.facebookBlue} />
-            <TextButton
-              title="Login with Facebook"
-              typography={Typography.bodyMedium.large}
-              color={theme.blue}
-              style={styles.alignCenter}
-            />
-          </View>
-          <SizedBox height={24} />
-          <View style={styles.orDividerRow}>
-            <SizedBox
-              height={1}
-              backgroundColor={theme.divider}
-              width={'40%'}
-            />
-            <BaseText color={theme.grey}>OR</BaseText>
-            <SizedBox
-              height={1}
-              backgroundColor={theme.divider}
-              width={'40%'}
-            />
-          </View>
-          <SizedBox height={24} />
-          <BaseTextInput
-            value={email}
-            placeholder="Mobile Number or Email"
-            onChangeText={setEmail}
-            autoCorrect={false}
-            autoCapitalize="none"
-            keyboardType="email-address"
-            style={styles.inputField}
-          />
-          <SizedBox height={16} />
-          <BaseTextInput
-            value={fullname}
-            placeholder="Fullname"
-            onChangeText={setFullname}
-            autoCorrect={false}
-            style={styles.inputField}
-          />
-          <SizedBox height={16} />
-          <BaseTextInput
-            value={username}
-            placeholder="Username"
-            onChangeText={setUsername}
-            autoCorrect={false}
-            autoCapitalize="none"
-            style={styles.inputField}
-          />
-          <SizedBox height={16} />
-          <BaseTextInput
-            value={password}
-            placeholder="Password"
-            onChangeText={setPassword}
-            secureTextEntry={true}
-            autoCorrect={false}
-            autoCapitalize="none"
-            style={styles.inputField}
-            onSubmitEditing={handleSignUp}
-          />
-          <SizedBox height={16} />
-          <TouchableOpacity
-            style={[
-              styles.signUpButton,
-              signUp.isPending && styles.buttonPending,
-            ]}
-            onPress={handleSignUp}
-            disabled={signUp.isPending}
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
           >
-            <BaseText
-              typography={Typography.bodyBold.large}
-              style={styles.signUpButtonText}
+            <FastImage
+              source={images.logo_transparent}
+              resizeMode="contain"
+              style={styles.logo}
+            />
+            <View style={styles.facebookRow}>
+              <FacebookIcon height={24} width={24} color={theme.facebookBlue} />
+              <TextButton
+                title={t('auth.signUp.withFacebook')}
+                typography={Typography.bodyMedium.large}
+                color={theme.blue}
+                style={styles.alignCenter}
+              />
+            </View>
+            <SizedBox height={24} />
+            <View style={styles.orDividerRow}>
+              <SizedBox
+                height={1}
+                backgroundColor={theme.divider}
+                width={'40%'}
+              />
+              <BaseText color={theme.grey}>{t('auth.signUp.or')}</BaseText>
+              <SizedBox
+                height={1}
+                backgroundColor={theme.divider}
+                width={'40%'}
+              />
+            </View>
+            <SizedBox height={24} />
+            <BaseTextInput
+              value={email}
+              placeholder={t('auth.signUp.emailOrMobile')}
+              onChangeText={setEmail}
+              autoCorrect={false}
+              autoCapitalize="none"
+              keyboardType="email-address"
+              style={styles.inputField}
+            />
+            <SizedBox height={16} />
+            <BaseTextInput
+              value={fullname}
+              placeholder={t('auth.signUp.fullname')}
+              onChangeText={setFullname}
+              autoCorrect={false}
+              style={styles.inputField}
+            />
+            <SizedBox height={16} />
+            <BaseTextInput
+              value={username}
+              placeholder={t('auth.signUp.username')}
+              onChangeText={setUsername}
+              autoCorrect={false}
+              autoCapitalize="none"
+              style={styles.inputField}
+            />
+            <SizedBox height={16} />
+            <BaseTextInput
+              value={password}
+              placeholder={t('auth.signUp.password')}
+              onChangeText={setPassword}
+              secureTextEntry={true}
+              autoCorrect={false}
+              autoCapitalize="none"
+              style={styles.inputField}
+              onSubmitEditing={handleSignUp}
+            />
+            <SizedBox height={16} />
+            <TouchableOpacity
+              style={[
+                styles.signUpButton,
+                signUp.isPending && styles.buttonPending,
+              ]}
+              onPress={handleSignUp}
+              disabled={signUp.isPending}
             >
-              {signUp.isPending ? 'Signing Up...' : 'Sign Up'}
-            </BaseText>
-          </TouchableOpacity>
-          <SizedBox height={48} />
-          <View style={styles.termAndPolicyContainer}>
-            <BaseText
-              color={theme.muted}
-              typography={Typography.bodyRegular.medium}
-              textAlign="center"
-            >
-              By signing up, you agree to our{' '}
               <BaseText
-                typography={Typography.bodySemiBold.medium}
-                color={theme.darkGrey}
-                onPress={() => {}}
+                typography={Typography.bodyBold.large}
+                style={styles.signUpButtonText}
               >
-                Terms, Data Policy
+                {signUp.isPending
+                  ? t('auth.signUp.submitting')
+                  : t('auth.signUp.submit')}
               </BaseText>
-              {' and '}
+            </TouchableOpacity>
+            <SizedBox height={48} />
+            <View style={styles.termAndPolicyContainer}>
               <BaseText
-                typography={Typography.bodySemiBold.medium}
-                color={theme.darkGrey}
-                onPress={() => {}}
+                color={theme.muted}
+                typography={Typography.bodyRegular.medium}
+                textAlign="center"
               >
-                Cookies Policy
+                {t('auth.signUp.agreePrefix')}{' '}
+                <BaseText
+                  typography={Typography.bodySemiBold.medium}
+                  color={theme.darkGrey}
+                  onPress={() => {}}
+                >
+                  {t('auth.signUp.termsAndDataPolicy')}
+                </BaseText>
+                {` ${t('auth.signUp.and')} `}
+                <BaseText
+                  typography={Typography.bodySemiBold.medium}
+                  color={theme.darkGrey}
+                  onPress={() => {}}
+                >
+                  {t('auth.signUp.cookiesPolicy')}
+                </BaseText>
+                .
               </BaseText>
-              .
-            </BaseText>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </DismissKeyboardView>
     </SafeAreaView>
   );
 };

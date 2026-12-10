@@ -1,3 +1,4 @@
+import { t } from '~/locales/i18n';
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import { reelApi, CreateReelPayload } from '~/api';
@@ -23,8 +24,8 @@ export const useReelMutation = () => {
       const msg =
         error?.response?.data?.message ||
         error?.message ||
-        'Lỗi tạo thước phim';
-      Alert.alert('Lỗi tạo thước phim', msg);
+        t('create.reel.mutationError');
+      Alert.alert(t('create.reel.mutationError'), msg);
     },
   });
 

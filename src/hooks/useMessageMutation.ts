@@ -1,5 +1,6 @@
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { Alert } from 'react-native';
+import { t } from '~/locales/i18n';
 import { messageApi } from '~/api';
 
 export const useMessageMutation = () => {
@@ -9,6 +10,7 @@ export const useMessageMutation = () => {
       conversationId: string;
       content?: string;
       mediaId?: string[];
+      replyToId?: string;
     }) => {
       const hasMedia = params.mediaId && params.mediaId.length > 0;
       if (!params.conversationId || (!params.content && !hasMedia)) {
@@ -26,7 +28,7 @@ export const useMessageMutation = () => {
       if (context?.previousData) {
         queryClient.setQueryData(context.queryKey, context.previousData);
       }
-      Alert.alert('Lỗi khi gửi tin nhắn');
+      Alert.alert(t('messaging.mutation.sendMessageFailed'));
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
@@ -43,7 +45,7 @@ export const useMessageMutation = () => {
       queryClient.invalidateQueries({ queryKey: ['messages'] });
     },
     onError: () => {
-      Alert.alert('Lỗi khi chỉnh sửa tin nhắn');
+      Alert.alert(t('messaging.mutation.editMessageFailed'));
     },
   });
   return { createMessage, editMessage };

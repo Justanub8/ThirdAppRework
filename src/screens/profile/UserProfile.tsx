@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useState, useEffect, useCallback } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Typography } from '~/constants';
@@ -19,6 +20,7 @@ import FollowPopUp from './components/FollowPopUp';
 type RouteProps = RouteProp<AuthenticatedStackParamList, 'UserProfile'>;
 
 const UserProfile = () => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = React.useMemo(() => getStyles(theme), [theme]);
   const route = useRoute<RouteProps>();
@@ -84,20 +86,20 @@ const UserProfile = () => {
   const getFollowButtonConfig = () => {
     if (isFollowing) {
       return {
-        text: 'Đang theo dõi',
+        text: t('profile.userProfile.following'),
         style: styles.followingButton,
         textColor: theme.black,
       };
     }
     if (isPending) {
       return {
-        text: 'Đã yêu cầu',
+        text: t('profile.userProfile.requested'),
         style: styles.followingButton,
         textColor: theme.black,
       };
     }
     return {
-      text: 'Theo dõi',
+      text: t('profile.userProfile.follow'),
       style: styles.followButton,
       textColor: theme.white,
     };
@@ -162,7 +164,7 @@ const UserProfile = () => {
                     {user?.postCount ?? 0}
                   </BaseText>
                   <BaseText typography={Typography.bodyRegular.medium}>
-                    bài viết
+                    {t('profile.stats.posts')}
                   </BaseText>
                 </View>
                 <View>
@@ -172,7 +174,7 @@ const UserProfile = () => {
                         {followerCount}
                       </BaseText>
                       <BaseText typography={Typography.bodyRegular.medium}>
-                        người theo dõi
+                        {t('profile.stats.followers')}
                       </BaseText>
                     </View>
                   </FollowPopUp>
@@ -184,7 +186,7 @@ const UserProfile = () => {
                         {user?.following ?? 0}
                       </BaseText>
                       <BaseText typography={Typography.bodyRegular.medium}>
-                        đang theo dõi
+                        {t('profile.stats.following')}
                       </BaseText>
                     </View>
                   </FollowPopUp>
@@ -217,7 +219,7 @@ const UserProfile = () => {
                 color={theme.white}
                 typography={Typography.bodyBold.medium}
               >
-                Nhắn tin
+                {t('profile.userProfile.message')}
               </BaseText>
             </TouchableOpacity>
             <TouchableOpacity
@@ -240,7 +242,7 @@ const UserProfile = () => {
               typography={Typography.bodyBold.large}
               color={theme.white}
             >
-              Đây là tài khoản riêng tư
+              {t('profile.userProfile.privateAccount')}
             </BaseText>
             <SizedBox height={8} />
             <BaseText
@@ -248,7 +250,7 @@ const UserProfile = () => {
               color={theme.placeholder}
               style={styles.privateSubtitle}
             >
-              Hãy theo dõi tài khoản này để xem bài viết và thước phim của họ.
+              {t('profile.userProfile.privateHint')}
             </BaseText>
           </View>
         ) : (

@@ -1,15 +1,17 @@
 import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { SizedBox } from '~/components/separate-components';
 import { Typography } from '~/constants';
-import { BaseText, FastImage } from '~/components/rn-components';
+import { BaseText, FastImage, LinkText } from '~/components/rn-components';
 import { Avatar } from '~/components/avatar';
 import * as React from 'react';
 import { TextButton } from '~/components/buttons';
 import { IComment } from '~/interfaces/comment';
 import LikeButton from '~/components/buttons/LikeButton';
 import { Navigation, formatMediaUrl } from '~/utils';
+import { useTranslation } from 'react-i18next';
 
 const Comment = ({ item }: { item: IComment }) => {
+  const { t } = useTranslation();
   const [likeCount, setLikeCount] = React.useState(item.likeCount);
   const commentUserId = item.user?.id;
   const commentId = item.id || '';
@@ -39,9 +41,9 @@ const Comment = ({ item }: { item: IComment }) => {
                 {item.user?.username || 'Unknown'}
               </BaseText>
               {item.content ? (
-                <BaseText typography={Typography.bodyRegular.medium}>
+                <LinkText typography={Typography.bodyRegular.medium}>
                   {item.content}
-                </BaseText>
+                </LinkText>
               ) : null}
               {item.media?.url ? (
                 <View style={styles.commentImageContainer}>
@@ -56,7 +58,7 @@ const Comment = ({ item }: { item: IComment }) => {
             <View>
               <SizedBox height={8} />
               <TextButton
-                title="Trả lời"
+                title={t('feed.comment.reply')}
                 typography={Typography.bodyMedium.small}
               />
               <SizedBox height={8} />
@@ -69,7 +71,9 @@ const Comment = ({ item }: { item: IComment }) => {
                       backgroundColor={'#9e9e9e'}
                     />
                     <BaseText typography={Typography.bodyRegular.small}>
-                      Xem {item.replyCount} câu trả lời khác
+                      {t('feed.comment.viewMoreReplies', {
+                        count: item.replyCount,
+                      })}
                     </BaseText>
                   </>
                 )}
@@ -140,4 +144,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default Comment;
+export default React.memo(Comment);

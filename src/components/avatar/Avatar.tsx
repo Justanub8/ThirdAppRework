@@ -44,7 +44,7 @@ const STORY_GRADIENT_COLORS = [
 
 const SEEN_STORY_COLORS = ['#8E8E93', '#C7C7CC'];
 
-const Avatar: React.FC<AvatarProps> = ({
+const AvatarComponent: React.FC<AvatarProps> = ({
   url,
   hasActiveStory = false,
   isSeenStory = false,
@@ -238,5 +238,7 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
 });
+
+const Avatar = React.memo(AvatarComponent);
 
 export default Avatar;

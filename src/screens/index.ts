@@ -14,6 +14,8 @@ export { default as Conversation } from './messaging/conversation/Conversation';
 export { default as ConversationDetail } from './messaging/conversation-detail/ConversationDetail';
 export { default as ConversationNickname } from './messaging/conversation-detail/ConversationNickname';
 export { default as ConversationPinned } from './messaging/conversation-detail/ConversationPinned';
+export { default as ConversationMedias } from './messaging/conversation-detail/ConversationMedias';
+export { default as ConversationSearch } from './messaging/conversation-search/ConversationSearch';
 export { default as NewMessage } from './messaging/new-message/NewMessage';
 export { default as NewGroupMessage } from './messaging/new-message/NewGroupMessage';
 

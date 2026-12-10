@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { View, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
 import React, { useCallback } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -15,6 +16,7 @@ import { Navigation } from '~/utils';
 import { Tabs } from '~/components';
 import FollowPopUp from './components/FollowPopUp';
 const Profile = () => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = React.useMemo(() => getStyles(theme), [theme]);
   const { data, refetch } = useQuery({
@@ -67,7 +69,7 @@ const Profile = () => {
                     {data?.postCount}
                   </BaseText>
                   <BaseText typography={Typography.bodyRegular.medium}>
-                    bài viết
+                    {t('profile.stats.posts')}
                   </BaseText>
                 </View>
                 <View>
@@ -77,7 +79,7 @@ const Profile = () => {
                         {data?.follower ?? 0}
                       </BaseText>
                       <BaseText typography={Typography.bodyRegular.medium}>
-                        người theo dõi
+                        {t('profile.stats.followers')}
                       </BaseText>
                     </View>
                   </FollowPopUp>
@@ -89,7 +91,7 @@ const Profile = () => {
                         {data?.following ?? 0}
                       </BaseText>
                       <BaseText typography={Typography.bodyRegular.medium}>
-                        đang theo dõi
+                        {t('profile.stats.following')}
                       </BaseText>
                     </View>
                   </FollowPopUp>
@@ -109,7 +111,7 @@ const Profile = () => {
                 color={theme.white}
                 typography={Typography.bodyBold.medium}
               >
-                Chỉnh sửa
+                {t('profile.own.editProfile')}
               </BaseText>
             </TouchableOpacity>
             <TouchableOpacity style={styles.flexButton}>
@@ -117,7 +119,7 @@ const Profile = () => {
                 color={theme.white}
                 typography={Typography.bodyBold.medium}
               >
-                Chia sẻ trang cá nhân
+                {t('profile.own.shareProfile')}
               </BaseText>
             </TouchableOpacity>
             <TouchableOpacity style={styles.iconButton}>

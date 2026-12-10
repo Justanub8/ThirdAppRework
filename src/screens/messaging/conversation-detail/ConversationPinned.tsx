@@ -5,9 +5,14 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
-  Alert,
 } from 'react-native';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, Theme } from '~/hooks';
 import { IMessage } from '~/interfaces';
@@ -18,12 +23,14 @@ import { Avatar, BaseText, CustomHeader } from '~/components';
 import { ArrowToLeft } from '~/assets/svgs';
 import { Typography } from '~/constants';
 import { Navigation } from '~/utils';
+import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 
 type RouteProps = RouteProp<AuthenticatedStackParamList, 'ConversationPinned'>;
 
 const ConversationPinned = () => {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useMemo(() => getStyles(theme), [theme]);
 
   const route = useRoute<RouteProps>();
@@ -107,33 +114,49 @@ const ConversationPinned = () => {
   const renderItem = useCallback(
     ({ item }: { item: IMessage }) => {
       const sender = item.sender;
-      const senderName = sender?.name || sender?.username || 'Người dùng';
+      const senderName = sender?.name || sender?.username || t('common.user');
       const senderAvatar = sender?.avatarUrl;
       const formattedTime = dayjs(item.createdAt).format('HH:mm DD/MM/YYYY');
 
+      const seq = item.seq;
       return (
-        <View style={styles.messageItem}>
+        <TouchableOpacity
+          style={styles.messageItem}
+          activeOpacity={0.7}
+          disabled={!id || !seq}
+          // Back to the chat, scrolled to this message.
+          onPress={() => id && seq && Navigation.goToConversationAt(id, seq)}
+        >
           <Avatar url={senderAvatar} size={40} disabled />
           <View style={styles.messageContentWrapper}>
             <View style={styles.messageHeader}>
-              <BaseText typography={Typography.bodyRegular.small} numberOfLines={1}>
+              <BaseText
+                typography={Typography.bodyRegular.small}
+                numberOfLines={1}
+              >
                 {senderName}
               </BaseText>
-              <BaseText typography={Typography.bodyRegular.xSmall} color={theme.subtext}>
+              <BaseText
+                typography={Typography.bodyRegular.xSmall}
+                color={theme.subtext}
+              >
                 {formattedTime}
               </BaseText>
             </View>
 
             <View style={styles.bubble}>
-              <BaseText typography={Typography.bodyRegular.medium} color={theme.text}>
-                {item.content || '(Tin nhắn trống)'}
+              <BaseText
+                typography={Typography.bodyRegular.medium}
+                color={theme.text}
+              >
+                {item.content || t('messaging.pinned.emptyContent')}
               </BaseText>
             </View>
           </View>
-        </View>
+        </TouchableOpacity>
       );
     },
-    [styles, theme.errorRed, theme.subtext, theme.text],
+    [id, styles, theme.subtext, theme.text, t],
   );
 
   const renderFooter = useCallback(() => {
@@ -155,17 +178,20 @@ const ConversationPinned = () => {
     }
     return (
       <View style={styles.centerContainer}>
-        <BaseText typography={Typography.bodyRegular.medium} color={theme.subtext}>
-          Chưa có tin nhắn nào được ghim
+        <BaseText
+          typography={Typography.bodyRegular.medium}
+          color={theme.subtext}
+        >
+          {t('messaging.pinned.empty')}
         </BaseText>
       </View>
     );
-  }, [isLoading, styles.centerContainer, theme.primaryBlue, theme.subtext]);
+  }, [isLoading, styles.centerContainer, theme.primaryBlue, theme.subtext, t]);
 
   return (
     <SafeAreaView edges={['top']} style={styles.container}>
       <CustomHeader
-        title="Tin nhắn đã ghim"
+        title={t('messaging.pinned.title')}
         LeftComponent={
           <TouchableOpacity
             onPress={() => Navigation.pop()}

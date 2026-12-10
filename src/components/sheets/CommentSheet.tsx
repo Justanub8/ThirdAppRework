@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback, memo } from 'react';
 import ActionSheet, { SheetProps } from 'react-native-actions-sheet';
 import {
   View,
@@ -8,6 +8,7 @@ import {
   Alert,
 } from 'react-native';
 import { SizedBox } from '~/components/separate-components';
+import { DismissKeyboardView } from '~/components/inputs';
 import { BaseText, FastImage, BaseTextInput } from '~/components/rn-components';
 import { Avatar } from '~/components/avatar';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -20,16 +21,107 @@ import { Typography } from '~/constants';
 import { CameraLightIcon, CrossIcon } from '~/assets/svgs';
 import { PickedMedia, pickMedia } from '~/utils';
 import { IComment } from '~/interfaces';
+import { useTranslation } from 'react-i18next';
+
+type CommentSheetStyles = ReturnType<typeof getStyles>;
+
+interface CommentInputBarProps {
+  styles: CommentSheetStyles;
+  theme: Theme;
+  avatarUrl?: string;
+  hasImage: boolean;
+  isUploading: boolean;
+  isPending: boolean;
+  onPickImage: () => void;
+  /** Resolves true when the comment was sent, so the input can be cleared. */
+  onSubmit: (text: string) => Promise<boolean>;
+}
+
+// Owns the text state so typing doesn't re-render the comment list.
+const CommentInputBar = memo(
+  ({
+    styles,
+    theme,
+    avatarUrl,
+    hasImage,
+    isUploading,
+    isPending,
+    onPickImage,
+    onSubmit,
+  }: CommentInputBarProps) => {
+    const { t } = useTranslation();
+    const [commentText, setCommentText] = useState('');
+    const handleSubmit = useCallback(async () => {
+      const sent = await onSubmit(commentText);
+      if (sent) setCommentText('');
+    }, [commentText, onSubmit]);
+
+    return (
+      <View style={styles.inputRow}>
+        <Avatar url={avatarUrl} size={40} disabled />
+        <View style={styles.commentInputContainer}>
+          <View style={styles.textInputWrapper}>
+            <BaseTextInput
+              placeholder={t('feed.comment.placeholder')}
+              placeholderTextColor={theme.placeholder ?? '#9e9e9e'}
+              value={commentText}
+              onChangeText={setCommentText}
+              onSubmitEditing={handleSubmit}
+              returnKeyType="send"
+              style={styles.input}
+              editable={!isUploading}
+            />
+          </View>
+          {commentText.trim().length > 0 || hasImage ? (
+            <TouchableOpacity
+              onPress={handleSubmit}
+              disabled={isUploading || isPending}
+              style={styles.sendButton}
+            >
+              {isUploading || isPending ? (
+                <ActivityIndicator size="small" color="#3797EF" />
+              ) : (
+                <BaseText
+                  typography={Typography.bodyBold.medium}
+                  color="#3797EF"
+                >
+                  {t('feed.comment.send')}
+                </BaseText>
+              )}
+            </TouchableOpacity>
+          ) : null}
+          <TouchableOpacity
+            style={styles.cameraIcon}
+            onPress={onPickImage}
+            disabled={isUploading}
+          >
+            <CameraLightIcon height={24} width={24} color={theme.text} />
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  },
+);
+
+const renderCommentItem = ({ item }: { item: IComment }) => (
+  <Comment item={item} />
+);
+
+const commentKeyExtractor = (item: IComment) => item.id || '';
 
 const CommentSheet = (props: SheetProps<'CommentSheet'>) => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
-  const currentUser = useAuthStore(state => state.user);
+  const currentUserAvatarUrl = useAuthStore(
+    state => state.user?.avatarUrl || state.user?.imageUrl,
+  );
   const { targetId, targetType } = props.payload || {};
-  const [commentText, setCommentText] = useState('');
   const [selectedImage, setSelectedImage] = useState<PickedMedia | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const { createComment } = useCommentMutation();
+  const { mutateAsync: createCommentAsync, isPending: isCreatePending } =
+    createComment;
 
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useInfiniteQuery({
@@ -59,56 +151,72 @@ const CommentSheet = (props: SheetProps<'CommentSheet'>) => {
       enabled: !!targetId,
     });
 
-  const handleSendComment = async () => {
-    if (
-      (!commentText.trim() && !selectedImage) ||
-      !targetId ||
-      !targetType ||
-      isUploading
-    )
-      return;
+  const handleSendComment = useCallback(
+    async (commentText: string): Promise<boolean> => {
+      if (
+        (!commentText.trim() && !selectedImage) ||
+        !targetId ||
+        !targetType ||
+        isUploading
+      )
+        return false;
 
-    try {
-      let uploadedMedia: { url: string; type: string } | undefined;
+      try {
+        let uploadedMedia: { url: string; type: string } | undefined;
 
-      if (selectedImage) {
-        setIsUploading(true);
-        const uploadRes = await mediaApi.uploadImage(
-          selectedImage.uri,
-          undefined,
-          undefined,
-          false,
+        if (selectedImage) {
+          setIsUploading(true);
+          const uploadRes = await mediaApi.uploadImage(
+            selectedImage.uri,
+            undefined,
+            undefined,
+            false,
+          );
+          const uploadedUrl = uploadRes?.url || selectedImage.uri;
+          uploadedMedia = {
+            url: uploadedUrl,
+            type: 'image',
+          };
+        }
+
+        await createCommentAsync({
+          targetId,
+          targetType,
+          content: commentText.trim(),
+          media: uploadedMedia,
+        });
+
+        setSelectedImage(null);
+        return true;
+      } catch (error: any) {
+        console.log('Error creating comment:', error);
+        Alert.alert(
+          t('common.error'),
+          error?.response?.data?.message ||
+            error?.message ||
+            t('feed.comment.createFailed'),
         );
-        const uploadedUrl = uploadRes?.url || selectedImage.uri;
-        uploadedMedia = {
-          url: uploadedUrl,
-          type: 'image',
-        };
+        return false;
+      } finally {
+        setIsUploading(false);
       }
+    },
+    [selectedImage, targetId, targetType, isUploading, createCommentAsync, t],
+  );
 
-      await createComment.mutateAsync({
-        targetId,
-        targetType,
-        content: commentText.trim(),
-        media: uploadedMedia,
-      });
+  const handlePickImage = useCallback(async () => {
+    const media = await pickMedia('image');
+    if (media) setSelectedImage(media);
+  }, []);
 
-      setCommentText('');
-      setSelectedImage(null);
-    } catch (error: any) {
-      console.log('Error creating comment:', error);
-      Alert.alert(
-        'Lỗi',
-        error?.response?.data?.message ||
-          error?.message ||
-          'Không thể tạo bình luận',
-      );
-    } finally {
-      setIsUploading(false);
-    }
-  };
+  const handleEndReached = useCallback(() => {
+    if (hasNextPage) fetchNextPage();
+  }, [hasNextPage, fetchNextPage]);
 
-  const comments = data?.pages.flatMap(page => page.data) || [];
+  const comments = useMemo(
+    () => data?.pages.flatMap(page => page.data) || [],
+    [data?.pages],
+  );
 
   return (
     <ActionSheet
@@ -119,9 +227,9 @@ const CommentSheet = (props: SheetProps<'CommentSheet'>) => {
       indicatorStyle={styles.indicator}
       containerStyle={styles.containerStyle}
     >
-      <View style={{ flex: 1 }}>
+      <DismissKeyboardView style={{ flex: 1 }}>
         <View style={styles.header}>
-          <BaseText style={styles.title}>Bình luận</BaseText>
+          <BaseText style={styles.title}>{t('feed.comment.title')}</BaseText>
         </View>
         {isLoading ? (
           <ActivityIndicator size="large" style={{ marginTop: 20 }} />
@@ -129,8 +237,10 @@ const CommentSheet = (props: SheetProps<'CommentSheet'>) => {
           <View style={{ flex: 1 }}>
             <FlashList
               data={comments}
-              renderItem={({ item }) => <Comment item={item} />}
-              keyExtractor={(item: IComment) => item.id || ''}
+              renderItem={renderCommentItem}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              keyExtractor={commentKeyExtractor}
               ListEmptyComponent={
                 <View
                   style={{
@@ -140,20 +250,18 @@ const CommentSheet = (props: SheetProps<'CommentSheet'>) => {
                   }}
                 >
                   <BaseText style={{ color: theme.placeholder }}>
-                    Chưa có bình luận nào
+                    {t('feed.comment.empty')}
                   </BaseText>
                   <SizedBox height={6} />
                   <BaseText
                     typography={Typography.bodyRegular.small}
                     style={{ color: theme.placeholder }}
                   >
-                    Hãy là người đầu tiên bình luận!
+                    {t('feed.comment.beFirst')}
                   </BaseText>
                 </View>
               }
-              onEndReached={() => {
-                if (hasNextPage) fetchNextPage();
-              }}
+              onEndReached={handleEndReached}
               onEndReachedThreshold={0.5}
               ListFooterComponent={
                 isFetchingNextPage ? <ActivityIndicator size="small" /> : null
@@ -186,58 +294,19 @@ const CommentSheet = (props: SheetProps<'CommentSheet'>) => {
               </View>
             </View>
           ) : null}
-          <View style={styles.inputRow}>
-            <Avatar
-              url={currentUser?.avatarUrl || currentUser?.imageUrl}
-              size={40}
-              disabled
-            />
-            <View style={styles.commentInputContainer}>
-              <TouchableOpacity
-                style={styles.cameraIcon}
-                onPress={async () => {
-                  const media = await pickMedia('image');
-                  if (media) setSelectedImage(media);
-                }}
-                disabled={isUploading}
-              >
-                <CameraLightIcon height={24} width={24} color={theme.text} />
-              </TouchableOpacity>
-              <View style={styles.textInputWrapper}>
-                <BaseTextInput
-                  placeholder="Tham gia cuộc trò chuyện..."
-                  placeholderTextColor={theme.placeholder ?? '#9e9e9e'}
-                  value={commentText}
-                  onChangeText={setCommentText}
-                  onSubmitEditing={handleSendComment}
-                  returnKeyType="send"
-                  style={styles.input}
-                  editable={!isUploading}
-                />
-              </View>
-              {commentText.trim().length > 0 || selectedImage ? (
-                <TouchableOpacity
-                  onPress={handleSendComment}
-                  disabled={isUploading || createComment.isPending}
-                  style={styles.sendButton}
-                >
-                  {isUploading || createComment.isPending ? (
-                    <ActivityIndicator size="small" color="#3797EF" />
-                  ) : (
-                    <BaseText
-                      typography={Typography.bodyBold.medium}
-                      color="#3797EF"
-                    >
-                      Gửi
-                    </BaseText>
-                  )}
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          </View>
+          <CommentInputBar
+            styles={styles}
+            theme={theme}
+            avatarUrl={currentUserAvatarUrl}
+            hasImage={!!selectedImage}
+            isUploading={isUploading}
+            isPending={isCreatePending}
+            onPickImage={handlePickImage}
+            onSubmit={handleSendComment}
+          />
           <SizedBox height={12} />
         </View>
-      </View>
+      </DismissKeyboardView>
     </ActionSheet>
   );
 };

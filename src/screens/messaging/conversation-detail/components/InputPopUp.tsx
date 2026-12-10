@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, {
   ReactNode,
   useState,
@@ -14,7 +15,13 @@ import {
   ActivityIndicator,
   DimensionValue,
 } from 'react-native';
-import { BasePopUp, BaseText, BaseTextInput, SizedBox } from '~/components';
+import {
+  BasePopUp,
+  BaseText,
+  BaseTextInput,
+  DismissKeyboardView,
+  SizedBox,
+} from '~/components';
 import { useTheme, Theme } from '~/hooks';
 import { Typography, FONT_FAMILY } from '~/constants';
 import { CrossIcon } from '~/assets/svgs';
@@ -45,21 +52,26 @@ export const InputPopUp: React.FC<InputPopUpProps> = ({
   visible: controlledVisible,
   onClose,
   children,
-  title = 'Chỉnh sửa',
+  title: titleProp,
   description,
-  placeholder = 'Nhập nội dung...',
+  placeholder: placeholderProp,
   initialValue = '',
   value,
   onChangeText,
   onConfirm,
-  confirmText = 'Lưu',
-  cancelText = 'Hủy',
+  confirmText: confirmTextProp,
+  cancelText: cancelTextProp,
   isLoading = false,
   allowEmpty = false,
   maxLength,
   width = 300,
   height,
 }) => {
+  const { t } = useTranslation();
+  const title = titleProp ?? t('common.editTitle');
+  const placeholder = placeholderProp ?? t('common.enterContent');
+  const confirmText = confirmTextProp ?? t('common.save');
+  const cancelText = cancelTextProp ?? t('common.cancel');
   const { theme } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
 
@@ -155,7 +167,7 @@ export const InputPopUp: React.FC<InputPopUpProps> = ({
         height={calculatedHeight}
         width={width}
       >
-        <View style={styles.container}>
+        <DismissKeyboardView style={styles.container}>
           {/* Header */}
           <View style={styles.header}>
             <BaseText
@@ -253,7 +265,7 @@ export const InputPopUp: React.FC<InputPopUpProps> = ({
               )}
             </TouchableOpacity>
           </View>
-        </View>
+        </DismissKeyboardView>
       </BasePopUp>
     </>
   );

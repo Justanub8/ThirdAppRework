@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   View,
   StyleSheet,
@@ -19,12 +20,10 @@ import {
   FolderLightIcon,
   NoteIcon,
   AddUserIcon,
-  MoreIcon,
   LockIcon,
   InfoCircleBoldIcon,
   LogoutBoldIcon,
   CrossIcon,
-  RightArrow,
   CameraLightIcon,
   HeartIcon,
 } from '~/assets/svgs';
@@ -35,21 +34,48 @@ import {
   useConversationMutation,
   useAuthStore,
 } from '~/hooks';
-import { Navigation } from '~/utils';
+import { Navigation, timeAgo } from '~/utils';
+import { usePresence } from '~/context';
 import { conversationApi } from '~/api/conversationApi';
 import { AuthenticatedStackParamList } from '~/navigation/types';
-import { IConversationMember } from '~/interfaces';
+import { IConversationMember, ISharedMedia } from '~/interfaces';
 import { InputPopUp } from './components/InputPopUp';
+import {
+  DetailDivider,
+  DetailRow,
+  DetailSection,
+} from './components/DetailCard';
+import { MemberRow } from './components/MemberRow';
+import { MediaPreviewStrip } from './components/MediaPreviewStrip';
+
+const HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 
 type RouteProps = RouteProp<AuthenticatedStackParamList, 'ConversationDetail'>;
 
 const ConversationDetail = () => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
   const route = useRoute<RouteProps>();
 
   const { id, name: routeName, imageUrl: routeImageUrl } = route.params || {};
   const currentUserId = useAuthStore(state => state.user?.id);
+
+  // Latest few photos/videos for the preview strip under "File phương tiện".
+  const { data: recentMedia = [] } = useQuery({
+    queryKey: ['conversation-shared', id, 'media', 'preview'],
+    queryFn: async () => {
+      if (!id) return [];
+      const res = await conversationApi.getSharedContent<ISharedMedia>(
+        id,
+        'media',
+        null,
+        4,
+      );
+      return res.data?.data ?? [];
+    },
+    enabled: !!id,
+  });
 
   const { data: conversationData } = useQuery({
     queryKey: ['conversation', id],
@@ -75,6 +101,41 @@ const ConversationDetail = () => {
     routeName;
   const displayAvatar = conversationData?.avatarUrl || routeImageUrl;
 
+  // Presence for every other member (batched into one socket call). The
+  // server already applies both users' "show active status" settings.
+  const { isUserOnline, getUserLastActive, subscribePresence } = usePresence();
+  const memberList = conversationData?.members;
+  useEffect(() => {
+    memberList?.forEach(m => {
+      if (m.userId !== currentUserId) subscribePresence(m.userId);
+    });
+  }, [memberList, currentUserId, subscribePresence]);
+
+  const otherUserId = isGroup ? undefined : otherMember?.userId;
+  const isOtherOnline = isUserOnline(otherUserId);
+  const otherLastActive = getUserLastActive(otherUserId);
+  const onlineMemberCount = isGroup
+    ? members.filter(m => m.userId !== currentUserId && isUserOnline(m.userId))
+        .length
+    : 0;
+
+  let statusText: string | null;
+  if (isGroup) {
+    statusText =
+      t('conversationDetail.membersCount', { count: members.length }) +
+      (onlineMemberCount > 0
+        ? t('conversationDetail.membersOnline', { count: onlineMemberCount })
+        : '');
+  } else if (isOtherOnline) {
+    statusText = t('conversationDetail.active');
+  } else if (otherLastActive) {
+    statusText = t('conversationDetail.lastActive', {
+      time: timeAgo(otherLastActive, t('common.time.justNowLower')),
+    });
+  } else {
+    statusText = null;
+  }
+
   const { updateGroup } = useConversationMutation();
   const [isRenameModalVisible, setIsRenameModalVisible] = useState(false);
 
@@ -95,14 +156,17 @@ const ConversationDetail = () => {
   const handleOpenTheme = () => {
     // TODO: Mở bảng chọn chủ đề màu sắc / biểu tượng cảm xúc
     Alert.alert(
-      'Chủ đề & Emoji',
-      'Chọn màu chủ đề và biểu tượng cảm xúc nhanh.',
+      t('conversationDetail.themeAlertTitle'),
+      t('conversationDetail.themeAlertBody'),
     );
   };
 
   const handleSearchConversation = () => {
     // TODO: Mở thanh tìm kiếm tin nhắn trong đoạn chat
-    Alert.alert('Tìm kiếm', 'Tìm kiếm tin nhắn trong cuộc trò chuyện.');
+    Alert.alert(
+      t('conversationDetail.searchAlertTitle'),
+      t('conversationDetail.searchAlertBody'),
+    );
   };
 
   const handleViewPinnedMessages = () => {
@@ -114,50 +178,55 @@ const ConversationDetail = () => {
   const handleAddMembers = () => {
     // TODO: Mở màn hình/sheet chọn thêm thành viên vào nhóm
     Alert.alert(
-      'Thêm thành viên',
-      'Mở danh sách bạn bè để thêm vào nhóm chat.',
+      t('conversationDetail.addMembersTitle'),
+      t('conversationDetail.addMembersBody'),
     );
   };
 
   const handleMemberAction = (member: IConversationMember) => {
     // TODO: Mở ActionSheet/Popup phân quyền hoặc xoá thành viên
     Alert.alert(
-      `Tùy chọn: ${member.user?.name || member.user?.username || 'Thành viên'}`,
-      `Vai trò hiện tại: ${
-        member.role === 'OWNER'
-          ? 'Trưởng nhóm'
-          : member.role === 'ADMIN'
-          ? 'Quản trị viên'
-          : 'Thành viên'
-      }`,
+      t('conversationDetail.memberOptions', {
+        name: member.user?.name || member.user?.username || t('common.member'),
+      }),
+      t('conversationDetail.currentRole', {
+        role:
+          member.role === 'OWNER'
+            ? t('conversationDetail.roleOwner')
+            : member.role === 'ADMIN'
+            ? t('conversationDetail.roleAdmin')
+            : t('conversationDetail.roleMember'),
+      }),
       [
-        { text: 'Hủy', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Xem trang cá nhân',
+          text: t('conversationDetail.viewProfile'),
           onPress: () =>
             member.userId && Navigation.goToUserProfile(member.userId),
         },
-        { text: 'Chỉnh vai trò (Role)', onPress: () => {} },
-        { text: 'Đặt biệt danh', onPress: () => {} },
-        { text: 'Xóa khỏi nhóm', style: 'destructive', onPress: () => {} },
+        { text: t('conversationDetail.changeRole'), onPress: () => {} },
+        { text: t('conversationDetail.setNickname'), onPress: () => {} },
+        {
+          text: t('conversationDetail.removeFromGroup'),
+          style: 'destructive',
+          onPress: () => {},
+        },
       ],
     );
   };
 
   const handleViewMedia = () => {
-    // TODO: Xem kho ảnh, video và file đã gửi
-    Alert.alert('File phương tiện', 'Xem tất cả ảnh, video và tệp đã chia sẻ.');
+    if (id) Navigation.goToConversationMedia(id);
   };
 
   const handleLeaveConversation = () => {
-    // TODO: Rời nhóm trò chuyện
     Alert.alert(
-      'Rời khỏi cuộc trò chuyện',
-      'Bạn có chắc chắn muốn rời khỏi nhóm này không?',
+      t('conversationDetail.leaveTitle'),
+      t('conversationDetail.leaveBody'),
       [
-        { text: 'Hủy', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Rời nhóm',
+          text: t('conversationDetail.leaveConfirm'),
           style: 'destructive',
           onPress: () => Navigation.goBack(),
         },
@@ -168,12 +237,12 @@ const ConversationDetail = () => {
   const handleDeleteConversation = () => {
     // TODO: Xóa đoạn chat
     Alert.alert(
-      'Xóa cuộc trò chuyện',
-      'Toàn bộ lịch sử tin nhắn sẽ bị xóa và không thể khôi phục.',
+      t('conversationDetail.deleteTitle'),
+      t('conversationDetail.deleteBody'),
       [
-        { text: 'Hủy', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Xóa',
+          text: t('common.delete'),
           style: 'destructive',
           onPress: () => Navigation.goBack(),
         },
@@ -181,16 +250,14 @@ const ConversationDetail = () => {
     );
   };
 
-  const hitSlop8 = { top: 8, bottom: 8, left: 8, right: 8 };
-
   return (
     <SafeAreaView edges={['top']} style={styles.container}>
       <CustomHeader
-        title="Chi tiết đoạn chat"
+        title={t('conversationDetail.title')}
         LeftComponent={
           <TouchableOpacity
             onPress={() => Navigation.goBack()}
-            hitSlop={hitSlop8}
+            hitSlop={HIT_SLOP}
           >
             <ArrowToLeft width={28} height={28} color={theme.text} />
           </TouchableOpacity>
@@ -205,7 +272,12 @@ const ConversationDetail = () => {
 
         <View style={styles.topProfileSection}>
           <View style={styles.avatarContainer}>
-            <Avatar url={displayAvatar} size={96} onlyAvatar />
+            <Avatar
+              url={displayAvatar}
+              size={96}
+              disabled
+              isOnline={isOtherOnline}
+            />
           </View>
 
           <SizedBox height={12} />
@@ -227,381 +299,168 @@ const ConversationDetail = () => {
             </BaseText>
           )}
 
-          <SizedBox height={4} />
-
-          <BaseText
-            typography={Typography.bodyRegular.medium}
-            color={theme.placeholder}
-          >
-            {isGroup ? `${members.length} thành viên` : 'Đang hoạt động'}
-          </BaseText>
-        </View>
-
-        <SizedBox height={24} />
-
-        {/* 3. Tùy chỉnh đoạn chat (Customization Card) */}
-        <View style={styles.cardGroup}>
-          <BaseText
-            typography={Typography.bodyBold.medium}
-            color={theme.placeholder}
-            style={styles.sectionTitle}
-          >
-            TÙY CHỈNH ĐOẠN CHAT
-          </BaseText>
-
-          <View style={styles.cardContainer}>
-            <TouchableOpacity
-              style={styles.cardRow}
-              activeOpacity={0.6}
-              onPress={handleOpenTheme}
-            >
-              <View style={styles.rowLeft}>
-                <View style={styles.itemIconBox}>
-                  <HeartIcon width={20} height={20} color={theme.text} />
-                </View>
-                <BaseText typography={Typography.bodyMedium.medium}>
-                  Chủ đề & Biểu tượng cảm xúc
-                </BaseText>
-              </View>
-              <RightArrow width={18} height={18} color={theme.placeholder} />
-            </TouchableOpacity>
-
-            <View style={styles.cardDivider} />
-
-            <TouchableOpacity
-              style={styles.cardRow}
-              activeOpacity={0.6}
-              onPress={() => Navigation.goToConversationNickname(id)}
-            >
-              <View style={styles.rowLeft}>
-                <View style={styles.itemIconBox}>
-                  <TextAaIcon width={20} height={20} color={theme.text} />
-                </View>
-                <BaseText typography={Typography.bodyMedium.medium}>
-                  Biệt danh
-                </BaseText>
-              </View>
-              <RightArrow width={18} height={18} color={theme.placeholder} />
-            </TouchableOpacity>
-
-            <View style={styles.cardDivider} />
-            {isGroup && (
-              <TouchableOpacity
-                style={styles.cardRow}
-                activeOpacity={0.6}
-                onPress={() => setIsRenameModalVisible(true)}
-              >
-                <View style={styles.rowLeft}>
-                  <View style={styles.itemIconBox}>
-                    <CameraLightIcon
-                      width={20}
-                      height={20}
-                      color={theme.text}
-                    />
-                  </View>
-                  <BaseText typography={Typography.bodyMedium.medium}>
-                    Đổi tên hoặc ảnh bìa nhóm
-                  </BaseText>
-                </View>
-                <RightArrow width={18} height={18} color={theme.placeholder} />
-              </TouchableOpacity>
-            )}
-            <View style={styles.cardDivider} />
-
-            <TouchableOpacity
-              style={styles.cardRow}
-              activeOpacity={0.6}
-              onPress={handleSearchConversation}
-            >
-              <View style={styles.rowLeft}>
-                <View style={styles.itemIconBox}>
-                  <SearchLightIcon width={20} height={20} color={theme.text} />
-                </View>
-                <BaseText typography={Typography.bodyMedium.medium}>
-                  Tìm kiếm trong cuộc trò chuyện
-                </BaseText>
-              </View>
-              <RightArrow width={18} height={18} color={theme.placeholder} />
-            </TouchableOpacity>
-
-            <View style={styles.cardDivider} />
-
-            <TouchableOpacity
-              style={styles.cardRow}
-              activeOpacity={0.6}
-              onPress={handleViewPinnedMessages}
-            >
-              <View style={styles.rowLeft}>
-                <View style={styles.itemIconBox}>
-                  <NoteIcon width={20} height={20} color={theme.text} />
-                </View>
-                <BaseText typography={Typography.bodyMedium.medium}>
-                  Tin nhắn đã ghim
-                </BaseText>
-              </View>
-              <RightArrow width={18} height={18} color={theme.placeholder} />
-            </TouchableOpacity>
-
-            <View style={styles.cardDivider} />
-
-            <View style={styles.cardRow}>
-              <View style={styles.rowLeft}>
-                <View style={styles.itemIconBox}>
-                  <NotificationIcon width={20} height={20} color={theme.text} />
-                </View>
-                <BaseText typography={Typography.bodyMedium.medium}>
-                  Tắt thông báo tin nhắn
-                </BaseText>
-              </View>
-              <Switch trackColor={{ false: theme.border, true: theme.blue }} />
-            </View>
-          </View>
-        </View>
-
-        <SizedBox height={24} />
-
-        {/* 4. Thành viên trong đoạn chat (Members List) */}
-        {isGroup && (
-          <View style={styles.cardGroup}>
-            <View style={styles.membersHeaderRow}>
+          {statusText ? (
+            <>
+              <SizedBox height={4} />
               <BaseText
-                typography={Typography.bodyBold.medium}
-                color={theme.placeholder}
-                style={styles.sectionTitle}
+                typography={Typography.bodyRegular.medium}
+                color={
+                  !isGroup && isOtherOnline
+                    ? theme.activeGreen
+                    : theme.placeholder
+                }
               >
-                THÀNH VIÊN ({members.length})
+                {statusText}
               </BaseText>
-              <TouchableOpacity
-                style={styles.addMemberBtn}
-                activeOpacity={0.7}
-                onPress={handleAddMembers}
-                hitSlop={hitSlop8}
-              >
-                <AddUserIcon width={16} height={16} color={theme.blue} />
-                <BaseText
-                  color={theme.blue}
-                  typography={Typography.bodyBold.small}
-                >
-                  Thêm người
-                </BaseText>
-              </TouchableOpacity>
-            </View>
+            </>
+          ) : null}
+        </View>
 
-            <View style={styles.cardContainer}>
-              {members.map((member, index) => {
-                const user = member.user;
-                const isOwner = member.role === 'OWNER';
-                const isAdmin = member.role === 'ADMIN';
+        <SizedBox height={24} />
 
-                return (
-                  <React.Fragment key={member.id || member.userId || index}>
-                    <TouchableOpacity
-                      style={styles.memberRow}
-                      activeOpacity={0.7}
-                      onPress={() => handleMemberAction(member)}
-                    >
-                      <Avatar
-                        url={user?.avatarUrl || user?.imageUrl}
-                        size={44}
-                        onlyAvatar
-                      />
-                      <View style={styles.memberInfo}>
-                        <BaseText
-                          typography={Typography.bodyBold.medium}
-                          numberOfLines={1}
-                        >
-                          {member.nickname ||
-                            user?.name ||
-                            user?.username ||
-                            'Thành viên'}
-                        </BaseText>
-                        {Boolean(user?.username) && (
-                          <BaseText
-                            typography={Typography.bodyRegular.small}
-                            color={theme.placeholder}
-                            numberOfLines={1}
-                          >
-                            @{user?.username}
-                          </BaseText>
-                        )}
-                      </View>
+        <DetailSection title={t('conversationDetail.customize')}>
+          <DetailRow
+            icon={<HeartIcon width={20} height={20} color={theme.text} />}
+            label={t('conversationDetail.theme')}
+            chevron
+            onPress={handleOpenTheme}
+          />
+          <DetailDivider />
+          <DetailRow
+            icon={<TextAaIcon width={20} height={20} color={theme.text} />}
+            label={t('conversationDetail.nickname')}
+            chevron
+            onPress={() => Navigation.goToConversationNickname(id)}
+          />
+          {isGroup && (
+            <>
+              <DetailDivider />
+              <DetailRow
+                icon={
+                  <CameraLightIcon width={20} height={20} color={theme.text} />
+                }
+                label={t('conversationDetail.renameGroup')}
+                chevron
+                onPress={() => setIsRenameModalVisible(true)}
+              />
+            </>
+          )}
+          <DetailDivider />
+          <DetailRow
+            icon={<SearchLightIcon width={20} height={20} color={theme.text} />}
+            label={t('conversationDetail.search')}
+            chevron
+            onPress={handleSearchConversation}
+          />
+          <DetailDivider />
+          <DetailRow
+            icon={<NoteIcon width={20} height={20} color={theme.text} />}
+            label={t('conversationDetail.pinned')}
+            chevron
+            onPress={handleViewPinnedMessages}
+          />
+          <DetailDivider />
+          <DetailRow
+            icon={
+              <NotificationIcon width={20} height={20} color={theme.text} />
+            }
+            label={t('conversationDetail.mute')}
+            right={
+              <Switch trackColor={{ false: theme.border, true: theme.blue }} />
+            }
+          />
+        </DetailSection>
 
-                      {/* Role Badge */}
-                      <View style={styles.memberRight}>
-                        {isOwner ? (
-                          <View
-                            style={[
-                              styles.roleBadge,
-                              { backgroundColor: theme.blue },
-                            ]}
-                          >
-                            <BaseText
-                              typography={Typography.bodyRegular.xSmall}
-                              color={theme.white}
-                            >
-                              Trưởng nhóm
-                            </BaseText>
-                          </View>
-                        ) : isAdmin ? (
-                          <View
-                            style={[
-                              styles.roleBadge,
-                              { backgroundColor: theme.grey },
-                            ]}
-                          >
-                            <BaseText
-                              typography={Typography.bodyRegular.xSmall}
-                              color={theme.text}
-                            >
-                              Quản trị viên
-                            </BaseText>
-                          </View>
-                        ) : null}
+        <SizedBox height={24} />
 
-                        <TouchableOpacity
-                          onPress={() => handleMemberAction(member)}
-                          hitSlop={hitSlop8}
-                          style={styles.moreIconBtn}
-                        >
-                          <MoreIcon
-                            width={18}
-                            height={18}
-                            color={theme.placeholder}
-                          />
-                        </TouchableOpacity>
-                      </View>
-                    </TouchableOpacity>
-
-                    {index < members.length - 1 && (
-                      <View style={styles.cardDivider} />
-                    )}
-                  </React.Fragment>
-                );
+        {isGroup && (
+          <>
+            <DetailSection
+              title={t('conversationDetail.membersTitle', {
+                count: members.length,
               })}
-            </View>
-          </View>
+              headerRight={
+                <TouchableOpacity
+                  style={styles.addMemberBtn}
+                  activeOpacity={0.7}
+                  onPress={handleAddMembers}
+                  hitSlop={HIT_SLOP}
+                >
+                  <AddUserIcon width={16} height={16} color={theme.blue} />
+                  <BaseText
+                    color={theme.blue}
+                    typography={Typography.bodyBold.small}
+                  >
+                    {t('conversationDetail.addPeople')}
+                  </BaseText>
+                </TouchableOpacity>
+              }
+            >
+              {members.map((member, index) => (
+                <React.Fragment key={member.id || member.userId || index}>
+                  <MemberRow
+                    member={member}
+                    isOnline={
+                      member.userId !== currentUserId &&
+                      isUserOnline(member.userId)
+                    }
+                    onPress={handleMemberAction}
+                  />
+                  {index < members.length - 1 && <DetailDivider />}
+                </React.Fragment>
+              ))}
+            </DetailSection>
+            <SizedBox height={24} />
+          </>
         )}
 
-        <SizedBox height={24} />
-        <View style={styles.cardGroup}>
-          <BaseText
-            typography={Typography.bodyBold.medium}
-            color={theme.placeholder}
-            style={styles.sectionTitle}
-          >
-            FILE & BỘ NHỚ
-          </BaseText>
-
-          <View style={styles.cardContainer}>
-            <TouchableOpacity
-              style={styles.cardRow}
-              activeOpacity={0.6}
-              onPress={handleViewMedia}
-            >
-              <View style={styles.rowLeft}>
-                <View style={styles.itemIconBox}>
-                  <FolderLightIcon width={20} height={20} color={theme.text} />
-                </View>
-                <BaseText typography={Typography.bodyMedium.medium}>
-                  File phương tiện, file và liên kết
-                </BaseText>
-              </View>
-              <RightArrow width={18} height={18} color={theme.placeholder} />
-            </TouchableOpacity>
-          </View>
-        </View>
+        <DetailSection title={t('conversationDetail.filesAndStorage')}>
+          <DetailRow
+            icon={<FolderLightIcon width={20} height={20} color={theme.text} />}
+            label={t('conversationDetail.mediaFilesLinks')}
+            chevron
+            onPress={handleViewMedia}
+          />
+          <MediaPreviewStrip media={recentMedia} />
+        </DetailSection>
 
         <SizedBox height={24} />
 
-        {/* 6. Quyền riêng tư & Hành động nguy hiểm */}
-        <View style={styles.cardGroup}>
-          <BaseText
-            typography={Typography.bodyBold.medium}
-            color={theme.placeholder}
-            style={styles.sectionTitle}
-          >
-            QUYỀN RIÊNG TƯ & HỖ TRỢ
-          </BaseText>
-
-          <View style={styles.cardContainer}>
-            <TouchableOpacity style={styles.cardRow} activeOpacity={0.6}>
-              <View style={styles.rowLeft}>
-                <View style={styles.itemIconBox}>
-                  <LockIcon width={20} height={20} color={theme.text} />
-                </View>
-                <BaseText typography={Typography.bodyMedium.medium}>
-                  Mã hóa đầu cuối
-                </BaseText>
-              </View>
-              <RightArrow width={18} height={18} color={theme.placeholder} />
-            </TouchableOpacity>
-
-            <View style={styles.cardDivider} />
-
-            <TouchableOpacity style={styles.cardRow} activeOpacity={0.6}>
-              <View style={styles.rowLeft}>
-                <View style={styles.itemIconBox}>
-                  <InfoCircleBoldIcon
-                    width={20}
-                    height={20}
-                    color={theme.text}
-                  />
-                </View>
-                <BaseText typography={Typography.bodyMedium.medium}>
-                  Báo cáo sự cố
-                </BaseText>
-              </View>
-              <RightArrow width={18} height={18} color={theme.placeholder} />
-            </TouchableOpacity>
-
-            {isGroup && (
-              <>
-                <View style={styles.cardDivider} />
-                <TouchableOpacity
-                  style={styles.cardRow}
-                  activeOpacity={0.6}
-                  onPress={handleLeaveConversation}
-                >
-                  <View style={styles.rowLeft}>
-                    <View style={styles.itemIconBox}>
-                      <LogoutBoldIcon
-                        width={20}
-                        height={20}
-                        color={theme.red}
-                      />
-                    </View>
-                    <BaseText
-                      typography={Typography.bodyMedium.medium}
-                      color={theme.red}
-                    >
-                      Rời khỏi cuộc trò chuyện
-                    </BaseText>
-                  </View>
-                </TouchableOpacity>
-              </>
-            )}
-
-            <View style={styles.cardDivider} />
-
-            <TouchableOpacity
-              style={styles.cardRow}
-              activeOpacity={0.6}
-              onPress={handleDeleteConversation}
-            >
-              <View style={styles.rowLeft}>
-                <View style={styles.itemIconBox}>
-                  <CrossIcon width={20} height={20} color={theme.red} />
-                </View>
-                <BaseText
-                  typography={Typography.bodyMedium.medium}
-                  color={theme.red}
-                >
-                  Xóa cuộc trò chuyện
-                </BaseText>
-              </View>
-            </TouchableOpacity>
-          </View>
-        </View>
+        <DetailSection title={t('conversationDetail.privacyAndSupport')}>
+          <DetailRow
+            icon={<LockIcon width={20} height={20} color={theme.text} />}
+            label={t('conversationDetail.endToEnd')}
+            chevron
+          />
+          <DetailDivider />
+          <DetailRow
+            icon={
+              <InfoCircleBoldIcon width={20} height={20} color={theme.text} />
+            }
+            label={t('conversationDetail.reportProblem')}
+            chevron
+          />
+          {isGroup && (
+            <>
+              <DetailDivider />
+              <DetailRow
+                icon={
+                  <LogoutBoldIcon width={20} height={20} color={theme.red} />
+                }
+                label={t('conversationDetail.leave')}
+                color={theme.red}
+                onPress={handleLeaveConversation}
+              />
+            </>
+          )}
+          <DetailDivider />
+          <DetailRow
+            icon={<CrossIcon width={20} height={20} color={theme.red} />}
+            label={t('conversationDetail.deleteConversation')}
+            color={theme.red}
+            onPress={handleDeleteConversation}
+          />
+        </DetailSection>
 
         <SizedBox height={40} />
       </ScrollView>
@@ -610,12 +469,12 @@ const ConversationDetail = () => {
         <InputPopUp
           visible={isRenameModalVisible}
           onClose={() => setIsRenameModalVisible(false)}
-          title="Đổi tên nhóm"
-          description="Nhập tên mới cho nhóm trò chuyện"
-          placeholder="Nhập tên nhóm..."
+          title={t('conversationDetail.renameTitle')}
+          description={t('conversationDetail.renameDescription')}
+          placeholder={t('conversationDetail.renamePlaceholder')}
           initialValue={displayName}
-          confirmText="Lưu"
-          cancelText="Hủy"
+          confirmText={t('common.save')}
+          cancelText={t('common.cancel')}
           isLoading={updateGroup.isPending}
           onConfirm={handleChangeGroupName}
         />
@@ -640,112 +499,10 @@ const getStyles = (theme: Theme) =>
     avatarContainer: {
       position: 'relative',
     },
-    cameraIconBadge: {
-      position: 'absolute',
-      bottom: 2,
-      right: 2,
-      backgroundColor: theme.blue,
-      borderRadius: 14,
-      width: 28,
-      height: 28,
-      justifyContent: 'center',
-      alignItems: 'center',
-      borderWidth: 2,
-      borderColor: theme.background,
-    },
-    quickActionsRow: {
-      flexDirection: 'row',
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: 20,
-      paddingHorizontal: 16,
-    },
-    actionBtnItem: {
-      alignItems: 'center',
-      minWidth: 70,
-    },
-    actionIconCircle: {
-      width: 48,
-      height: 48,
-      borderRadius: 24,
-      backgroundColor: theme.sheet || theme.grey,
-      justifyContent: 'center',
-      alignItems: 'center',
-      marginBottom: 6,
-    },
-    actionLabel: {
-      textAlign: 'center',
-    },
-    cardGroup: {
-      paddingHorizontal: 16,
-    },
-    sectionTitle: {
-      marginBottom: 8,
-      marginLeft: 4,
-    },
-    membersHeaderRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: 8,
-      paddingHorizontal: 4,
-    },
     addMemberBtn: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 4,
-    },
-    cardContainer: {
-      backgroundColor: theme.sheet || '#1E1E1E',
-      borderRadius: 14,
-      overflow: 'hidden',
-    },
-    cardRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      paddingVertical: 14,
-      paddingHorizontal: 16,
-    },
-    cardDivider: {
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: theme.border,
-      marginLeft: 52,
-    },
-    rowLeft: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      flex: 1,
-    },
-    itemIconBox: {
-      width: 24,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    memberRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingVertical: 12,
-      paddingHorizontal: 16,
-      gap: 12,
-    },
-    memberInfo: {
-      flex: 1,
-      justifyContent: 'center',
-    },
-    memberRight: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 8,
-    },
-    roleBadge: {
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: 6,
-    },
-    moreIconBtn: {
-      padding: 4,
     },
   });
 

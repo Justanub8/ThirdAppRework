@@ -1,6 +1,7 @@
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import { postApi } from '~/api';
+import { t } from '~/locales/i18n';
 
 export const usePostMutation = () => {
   const queryClient = useQueryClient();
@@ -39,8 +40,10 @@ export const usePostMutation = () => {
     },
     onError: (error: any) => {
       const msg =
-        error?.response?.data?.message || error?.message || 'Lỗi tạo bài viết';
-      Alert.alert('Lỗi tạo bài viết', msg);
+        error?.response?.data?.message ||
+        error?.message ||
+        t('feed.mutations.createPostError');
+      Alert.alert(t('feed.mutations.createPostError'), msg);
     },
   });
 

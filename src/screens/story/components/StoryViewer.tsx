@@ -1,9 +1,11 @@
+import { useTranslation } from 'react-i18next';
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
   View,
   StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
+  Keyboard,
 } from 'react-native';
 import {
   SafeAreaView,
@@ -17,6 +19,7 @@ import {
   runOnJS,
 } from 'react-native-reanimated';
 import { VideoRef } from 'react-native-video';
+import FImage from '@d11/react-native-fast-image';
 import { Avatar } from '~/components/avatar';
 import { BaseText, BaseTextInput, FastImage } from '~/components/rn-components';
 import {
@@ -29,7 +32,7 @@ import {
 } from '~/assets/svgs';
 import { Typography } from '~/constants';
 import { useTheme, Theme } from '~/hooks';
-import { timeAgo, isVideoMedia } from '~/utils';
+import { timeAgo, isVideoMedia, formatMediaUrl } from '~/utils';
 import { IStory } from '~/interfaces';
 import { MultiProgressBar } from './MultipleProgressBar';
 import StoryVideoItem from './StoryVideoItem';
@@ -65,12 +68,14 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({
   onStoryViewed,
   onSendReply,
 }) => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = React.useMemo(() => getStyles(theme), [theme]);
   const { bottom } = useSafeAreaInsets();
   const hitSlop8 = { top: 8, bottom: 8, left: 8, right: 8 };
 
   const [isPaused, setIsPaused] = useState(false);
+  const [isTyping, setIsTyping] = useState(false);
   const [duration, setDuration] = useState(IMAGE_STORY_DURATION_MS);
   const [hasVideoError, setHasVideoError] = useState(false);
   const [messageContent, setMessageContent] = useState('');
@@ -91,6 +96,18 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({
       onStoryViewed(currentStory);
     }
   }, [activeIndex, currentStory, onStoryViewed]);
+
+  // Preload the next story's image so it shows instantly on advance.
+  const nextStoryMedia = stories[activeIndex + 1]?.media;
+  const nextImageUrl =
+    nextStoryMedia?.url && !isVideoMedia(nextStoryMedia)
+      ? nextStoryMedia.url
+      : undefined;
+  useEffect(() => {
+    if (nextImageUrl) {
+      FImage.preload([{ uri: formatMediaUrl(nextImageUrl) }]);
+    }
+  }, [nextImageUrl]);
 
   const handleNext = useCallback(() => {
     cancelAnimation(progress);
@@ -194,10 +211,12 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({
     return (
       <View style={styles.centerContainer}>
         <BaseText typography={Typography.bodyMedium.large}>
-          Không có tin nào
+          {t('profile.storyViewer.noStories')}
         </BaseText>
         <TouchableOpacity style={styles.backButton} onPress={onClose}>
-          <BaseText color={theme.blue}>Quay lại</BaseText>
+          <BaseText color={theme.blue}>
+            {t('profile.storyViewer.back')}
+          </BaseText>
         </TouchableOpacity>
       </View>
     );
@@ -213,7 +232,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({
                 color={theme.white}
                 typography={Typography.bodyMedium.medium}
               >
-                Không thể phát nội dung
+                {t('profile.storyViewer.cannotPlay')}
               </BaseText>
             </View>
           ) : (
@@ -246,7 +265,7 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({
               typography={Typography.bodyMedium.medium}
               style={styles.emptyMediaText}
             >
-              Không có nội dung hiển thị
+              {t('profile.storyViewer.noContent')}
             </BaseText>
           </View>
         )}
@@ -257,14 +276,14 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({
           <TouchableOpacity
             style={styles.touchArea}
             activeOpacity={1}
-            onPress={handlePrevious}
+            onPress={isTyping ? Keyboard.dismiss : handlePrevious}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
           />
           <TouchableOpacity
             style={styles.touchArea}
             activeOpacity={1}
-            onPress={handleNext}
+            onPress={isTyping ? Keyboard.dismiss : handleNext}
             onPressIn={handlePressIn}
             onPressOut={handlePressOut}
           />
@@ -291,7 +310,9 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({
               color={theme.white}
               typography={Typography.bodyBold.medium}
             >
-              {isOwnStory ? 'Tin của bạn' : author?.username || 'user'}
+              {isOwnStory
+                ? t('profile.storyViewer.yourStory')
+                : author?.username || 'user'}
             </BaseText>
             <BaseText
               color={theme.white}
@@ -312,20 +333,22 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({
             <TouchableOpacity style={styles.icon}>
               <PersonWithShadowIcon width={32} height={32} />
               <BaseText typography={Typography.bodyMedium.small}>
-                Lượt xem ({currentStory?.viewCount || 0})
+                {t('profile.storyViewer.views', {
+                  count: currentStory?.viewCount || 0,
+                })}
               </BaseText>
             </TouchableOpacity>
             <View style={styles.footerRightActions}>
               <TouchableOpacity style={styles.icon}>
                 <MessageLightIcon width={32} height={32} />
                 <BaseText typography={Typography.bodyMedium.small}>
-                  Gửi
+                  {t('profile.storyViewer.send')}
                 </BaseText>
               </TouchableOpacity>
               <TouchableOpacity style={styles.icon}>
                 <MenuIcon width={32} height={32} />
                 <BaseText typography={Typography.bodyMedium.small}>
-                  Khác
+                  {t('profile.storyViewer.more')}
                 </BaseText>
               </TouchableOpacity>
             </View>
@@ -335,13 +358,15 @@ export const StoryViewer: React.FC<StoryViewerProps> = ({
         <View style={[styles.footerBar, { bottom: bottom + 8 }]}>
           <View style={styles.messageInput}>
             <BaseTextInput
-              placeholder="Gửi tin nhắn..."
+              placeholder={t('profile.storyViewer.messagePlaceholder')}
               placeholderTextColor={theme.overlayWhite70}
               value={messageContent}
               onChangeText={setMessageContent}
               onSubmitEditing={handleSend}
               returnKeyType="send"
               color={theme.white}
+              onFocus={() => setIsTyping(true)}
+              onBlur={() => setIsTyping(false)}
             />
           </View>
           <TouchableOpacity onPress={handleSend}>

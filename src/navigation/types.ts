@@ -17,7 +17,13 @@ export type AuthStackParamList = {
 
 export type AuthenticatedStackParamList = {
   Main: NavigatorScreenParams<MainTabParamList>;
-  Conversation: { id: string; name?: string; imageUrl?: string };
+  Conversation: {
+    id: string;
+    name?: string;
+    imageUrl?: string;
+    /** Scroll to this message once; `at` makes repeated jumps to the same seq distinct. */
+    jump?: { seq: number; at: number };
+  };
   NewMessage: undefined;
   NewGroupMessage: undefined;
   UserProfile: { id: string };
@@ -36,7 +42,9 @@ export type AuthenticatedStackParamList = {
   ConversationDetail: { id: string; name?: string; imageUrl?: string };
   EditProfile: undefined;
   ConversationNickname: { id: string };
-  ConversationPinned: { id: string};
+  ConversationPinned: { id: string };
+  ConversationSearch: { id: string };
+  ConversationMedia: { conversationId: string };
 };
 
 export type MainTabParamList = {

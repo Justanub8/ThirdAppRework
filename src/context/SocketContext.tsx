@@ -21,6 +21,8 @@ export interface PresenceContextType {
   onlineUsers: Record<string, UserPresenceInfo>;
   isUserOnline: (userId?: string) => boolean;
   getUserLastActive: (userId?: string) => string | Date | null | undefined;
+  /** Start tracking a user's presence (fetches current state + live updates). */
+  subscribePresence: (userId?: string) => void;
 }
 
 const SocketContext = createContext<Socket | null>(null);
@@ -28,6 +30,7 @@ const PresenceContext = createContext<PresenceContextType>({
   onlineUsers: {},
   isUserOnline: () => false,
   getUserLastActive: () => null,
+  subscribePresence: () => {},
 });
 
 export function SocketProvider({ children }: { children: React.ReactNode }) {
@@ -47,9 +50,56 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  // ---- Presence subscriptions ----------------------------------------------
+  // The server only pushes status changes for users we subscribed to, and
+  // returns their current state in the ack, so a user who was already online
+  // before we connected shows up correctly.
+  const trackedIdsRef = useRef(new Set<string>());
+  const pendingIdsRef = useRef(new Set<string>());
+  const flushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const requestPresence = useCallback((ids: string[]) => {
+    const s = socketRef.current;
+    if (!s?.connected || ids.length === 0) return;
+    s.emit(
+      'subscribe_presence',
+      ids,
+      (snapshot: Record<string, UserPresenceInfo> | undefined) => {
+        setOnlineUsers(prev => {
+          const next = { ...prev };
+          for (const id of ids) {
+            // Missing from the snapshot = hidden by privacy settings.
+            next[id] = snapshot?.[id] ?? { isOnline: false, lastActive: null };
+          }
+          return next;
+        });
+      },
+    );
+  }, []);
+
+  const subscribePresence = useCallback(
+    (userId?: string) => {
+      if (!userId || trackedIdsRef.current.has(userId)) return;
+      trackedIdsRef.current.add(userId);
+      pendingIdsRef.current.add(userId);
+      if (flushTimerRef.current) return;
+      // Batch subscriptions from a whole list render into one emit.
+      flushTimerRef.current = setTimeout(() => {
+        flushTimerRef.current = null;
+        const ids = [...pendingIdsRef.current];
+        pendingIdsRef.current.clear();
+        requestPresence(ids);
+      }, 50);
+    },
+    [requestPresence],
+  );
+
   useEffect(() => {
     if (!isAuthenticated || !accessToken) {
       clearHeartbeat();
+      trackedIdsRef.current.clear();
+      pendingIdsRef.current.clear();
+      setOnlineUsers({});
       if (socketRef.current) {
         socketRef.current.disconnect();
         socketRef.current = null;
@@ -80,6 +130,8 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     socketInstance.on('connect', () => {
       console.log('Đã kết nối chat socket:', socketInstance.id);
       socketInstance.emit('heartbeat');
+      // Re-sync everyone we track: we missed any changes while disconnected.
+      requestPresence([...trackedIdsRef.current]);
       clearHeartbeat();
       heartbeatTimerRef.current = setInterval(() => {
         if (socketInstance.connected) {
@@ -122,13 +174,16 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       socketRef.current = null;
       setSocket(null);
     };
-  }, [isAuthenticated, accessToken]);
+  }, [isAuthenticated, accessToken, requestPresence]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener(
       'change',
       (nextAppState: AppStateStatus) => {
-        if (nextAppState === 'background' || nextAppState === 'inactive') {
+        // Only 'background': iOS also reports 'inactive' for the image picker,
+        // permission prompts, Control Center, incoming calls..., which would
+        // drop the socket (and flash the user offline) for no reason.
+        if (nextAppState === 'background') {
           clearHeartbeat();
           if (socketRef.current?.connected) {
             socketRef.current.disconnect();
@@ -165,8 +220,8 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
   );
 
   const presenceValue = useMemo(
-    () => ({ onlineUsers, isUserOnline, getUserLastActive }),
-    [onlineUsers, isUserOnline, getUserLastActive],
+    () => ({ onlineUsers, isUserOnline, getUserLastActive, subscribePresence }),
+    [onlineUsers, isUserOnline, getUserLastActive, subscribePresence],
   );
 
   return (
@@ -187,7 +242,10 @@ export function usePresence() {
 }
 
 export function useOnlineStatus(userId?: string) {
-  const { isUserOnline, getUserLastActive } = usePresence();
+  const { isUserOnline, getUserLastActive, subscribePresence } = usePresence();
+  useEffect(() => {
+    subscribePresence(userId);
+  }, [userId, subscribePresence]);
   return {
     isOnline: isUserOnline(userId),
     lastActive: getUserLastActive(userId),

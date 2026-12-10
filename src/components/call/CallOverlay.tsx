@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -57,6 +58,7 @@ export const CallOverlay: React.FC<CallOverlayProps> = ({
   onSwitchCamera,
 }) => {
   const [duration, setDuration] = useState<number>(0);
+  const { t } = useTranslation();
 
   useEffect(() => {
     let timer: NodeJS.Timeout | null = null;
@@ -86,12 +88,12 @@ export const CallOverlay: React.FC<CallOverlayProps> = ({
     switch (state) {
       case 'incoming':
         return call.callType === 'video'
-          ? 'Cuộc gọi video đến...'
-          : 'Cuộc gọi thoại đến...';
+          ? t('messaging.call.incomingVideo')
+          : t('messaging.call.incomingAudio');
       case 'outgoing':
-        return 'Đang đổ chuông...';
+        return t('messaging.call.ringing');
       case 'connecting':
-        return 'Đang kết nối...';
+        return t('messaging.call.connecting');
       case 'connected':
         return formatDuration(duration);
       default:
@@ -100,7 +102,7 @@ export const CallOverlay: React.FC<CallOverlayProps> = ({
   };
 
   const isVideo = call.callType === 'video';
-  const displayName = call.peerName || 'Người dùng';
+  const displayName = call.peerName || t('messaging.call.user');
   const displayAvatar = call.peerAvatar || undefined;
   if (state === 'incoming') {
     return (
@@ -139,7 +141,7 @@ export const CallOverlay: React.FC<CallOverlayProps> = ({
                 color="#FFFFFF"
                 style={styles.btnLabel}
               >
-                Từ chối
+                {t('messaging.call.decline')}
               </BaseText>
             </TouchableOpacity>
 
@@ -158,7 +160,7 @@ export const CallOverlay: React.FC<CallOverlayProps> = ({
                 color="#FFFFFF"
                 style={styles.btnLabel}
               >
-                Trả lời
+                {t('messaging.call.answer')}
               </BaseText>
             </TouchableOpacity>
           </View>
@@ -237,7 +239,7 @@ export const CallOverlay: React.FC<CallOverlayProps> = ({
               color="#E0E0E0"
               style={styles.controlLabel}
             >
-              {isMuted ? 'Bật mic' : 'Tắt mic'}
+              {isMuted ? t('messaging.call.micOn') : t('messaging.call.micOff')}
             </BaseText>
           </TouchableOpacity>
 
@@ -252,7 +254,9 @@ export const CallOverlay: React.FC<CallOverlayProps> = ({
               color="#E0E0E0"
               style={styles.controlLabel}
             >
-              {isSpeakerOn ? 'Loa ngoài' : 'Loa trong'}
+              {isSpeakerOn
+                ? t('messaging.call.speakerOn')
+                : t('messaging.call.speakerOff')}
             </BaseText>
           </TouchableOpacity>
 
@@ -272,7 +276,9 @@ export const CallOverlay: React.FC<CallOverlayProps> = ({
                   color="#E0E0E0"
                   style={styles.controlLabel}
                 >
-                  {isCameraOff ? 'Mở cam' : 'Tắt cam'}
+                  {isCameraOff
+                    ? t('messaging.call.cameraOn')
+                    : t('messaging.call.cameraOff')}
                 </BaseText>
               </TouchableOpacity>
 
@@ -287,7 +293,7 @@ export const CallOverlay: React.FC<CallOverlayProps> = ({
                   color="#E0E0E0"
                   style={styles.controlLabel}
                 >
-                  Đổi cam
+                  {t('messaging.call.flipCamera')}
                 </BaseText>
               </TouchableOpacity>
             </>
@@ -304,7 +310,7 @@ export const CallOverlay: React.FC<CallOverlayProps> = ({
               color="#FFFFFF"
               style={styles.controlLabel}
             >
-              Kết thúc
+              {t('messaging.call.end')}
             </BaseText>
           </TouchableOpacity>
         </View>

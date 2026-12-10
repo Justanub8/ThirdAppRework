@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import { authApi } from '~/api';
 import { ILoginPayLoad, ISignUpPayload } from '~/interfaces';
 import { useAuthStore } from '~/hooks/useAuthStore';
+import { t } from '~/locales/i18n';
 
 export const useAuthMutation = () => {
   const saveUser = useAuthStore(s => s.saveUser);
@@ -10,7 +11,7 @@ export const useAuthMutation = () => {
   const signUp = useMutation({
     mutationFn: (payload: ISignUpPayload) => {
       if (!payload.email || !payload.password || !payload.username) {
-        throw new Error('Vui lòng điền đầy đủ thông tin');
+        throw new Error(t('auth.errors.signUpMissingFields'));
       }
       return authApi.signUp(payload);
     },
@@ -28,15 +29,15 @@ export const useAuthMutation = () => {
       const msg =
         error?.response?.data?.message ||
         error?.message ||
-        'Đăng ký không thành công';
-      Alert.alert('Lỗi đăng ký', msg);
+        t('auth.errors.signUpFailed');
+      Alert.alert(t('auth.errors.signUpTitle'), msg);
     },
   });
 
   const login = useMutation({
     mutationFn: (payload: ILoginPayLoad) => {
       if (!payload.email || !payload.password) {
-        throw new Error('Vui lòng điền email và mật khẩu');
+        throw new Error(t('auth.errors.loginMissingFields'));
       }
       return authApi.login(payload);
     },
@@ -54,8 +55,8 @@ export const useAuthMutation = () => {
       const msg =
         error?.response?.data?.message ||
         error?.message ||
-        'Đăng nhập không thành công';
-      Alert.alert('Lỗi đăng nhập', msg);
+        t('auth.errors.loginFailed');
+      Alert.alert(t('auth.errors.loginTitle'), msg);
     },
   });
 

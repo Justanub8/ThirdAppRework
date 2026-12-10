@@ -7,22 +7,18 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import React, { memo, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { FlashList } from '@shopify/flash-list';
 import { conversationApi } from '~/api';
-import {
-  ArrowToLeft,
-  CallIcon,
-  VideoCallIcon,
-  CameraLightIcon,
-  CrossIcon,
-  PlayIcon,
-} from '~/assets/svgs';
-import { BaseText, BaseTextInput, FastImage } from '~/components/rn-components';
+import { ArrowToLeft, CallIcon, VideoCallIcon } from '~/assets/svgs';
+import { BaseText } from '~/components/rn-components';
+import { DismissKeyboardView } from '~/components/inputs';
 import { Avatar } from '~/components/avatar';
 import { AuthenticatedStackParamList } from '~/navigation/types';
-import { Navigation, pickMedia, timeAgo } from '~/utils';
-import { RouteProp, useRoute } from '@react-navigation/native';
+import { Navigation, timeAgo } from '~/utils';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { IMessage } from '~/interfaces';
 import Message from '~/components/message/Message';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -31,12 +27,14 @@ import { useTheme, Theme } from '~/hooks';
 import { useOnlineStatus, useCall } from '~/context';
 import { useQuery } from '@tanstack/react-query';
 import { useConversationLogic } from './hooks/useConversationLogic';
+import ChatInput from './components/ChatInput';
 import ClipBoard from '@react-native-clipboard/clipboard';
 
 type RouteProps = RouteProp<AuthenticatedStackParamList, 'Conversation'>;
-
-const MIN_INPUT_HEIGHT = 32;
-const MAX_INPUT_HEIGHT = 100;
+type NavProps = NativeStackNavigationProp<
+  AuthenticatedStackParamList,
+  'Conversation'
+>;
 
 // Module-level so their identity is stable and React.memo(Message) can bail out.
 const copyMessage = (message: IMessage) => {
@@ -45,28 +43,48 @@ const copyMessage = (message: IMessage) => {
   }
 };
 const noop = () => {};
+const EMPTY_MESSAGES: IMessage[] = [];
+/** Fallback in case `transitionEnd` never fires (e.g. no animation). */
+const TRANSITION_FALLBACK_MS = 600;
 
 const Conversation = () => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
   const route = useRoute<RouteProps>();
+  const navigation = useNavigation<NavProps>();
   const { startCall } = useCall();
   const {
     id = '',
     name: initialName,
     imageUrl: initialImageUrl,
+    jump,
   } = route.params || {};
+
+  // Rendering 20 message rows during the push animation blocks the JS thread
+  // and drops frames. The first page is still fetched right away; the rows
+  // just render once the transition has finished.
+  const [isTransitionDone, setIsTransitionDone] = useState(false);
+  useEffect(() => {
+    const done = () => setIsTransitionDone(true);
+    const timer = setTimeout(done, TRANSITION_FALLBACK_MS);
+    const unsubscribe = navigation.addListener('transitionEnd', e => {
+      if (!e.data.closing) done();
+    });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [navigation]);
 
   const {
     messages,
     isLoading,
     isRefreshing,
     isFetchingNextPage,
-    isTexting,
-    setIsTexting,
-    messageContent,
-    inputHeight,
-    setInputHeight,
+    isFetchingNewer,
+    hasNewer,
+    highlightSeq,
     selectedMedia,
     setSelectedMedia,
     isUploading,
@@ -76,8 +94,11 @@ const Conversation = () => {
     listRef,
     inputRef,
     user,
-    isOtherTyping,
+    typingUserIds,
     editingMessage,
+    replyingTo,
+    handleStartReply,
+    handleCancelReply,
     handleStartEdit,
     handleCancelEdit,
     handleDeleteMessage,
@@ -85,19 +106,28 @@ const Conversation = () => {
     handleReact,
     handleRefresh,
     handleLoadMore,
+    handleLoadNewer,
+    jumpToSeq,
+    jumpToLatest,
     handleScroll,
     handleTogglePlayVideo,
     handleSend,
     handleRetryMessage,
-    handleTyping,
-    scrollToBottom,
+    handleTypingChange,
     keyExtractor,
-  } = useConversationLogic({ id });
+  } = useConversationLogic({ id, isListReady: isTransitionDone });
+  const listData = isTransitionDone ? messages : EMPTY_MESSAGES;
 
-  const computedInputHeight =
-    messageContent.length > 0
-      ? Math.min(MAX_INPUT_HEIGHT, Math.max(MIN_INPUT_HEIGHT, inputHeight))
-      : MIN_INPUT_HEIGHT;
+  // Jump requested via Navigation.goToConversationAt (search, pinned list).
+  // Keyed on `at` so tapping the same message twice still jumps; the param is
+  // cleared so it doesn't re-fire.
+  const jumpAt = jump?.at;
+  const jumpSeq = jump?.seq;
+  useEffect(() => {
+    if (jumpAt === undefined || jumpSeq === undefined) return;
+    jumpToSeq(jumpSeq);
+    navigation.setParams({ jump: undefined });
+  }, [jumpAt, jumpSeq, jumpToSeq, navigation]);
 
   const renderFooter = useCallback(() => {
     if (!isFetchingNextPage) return null;
@@ -107,6 +137,16 @@ const Conversation = () => {
       </View>
     );
   }, [isFetchingNextPage, styles.footerLoading, theme.subtext]);
+
+  // Inverted list: the header renders at the bottom, where newer pages load.
+  const renderHeader = useCallback(() => {
+    if (!isFetchingNewer) return null;
+    return (
+      <View style={styles.footerLoading}>
+        <ActivityIndicator size="small" color={theme.subtext} />
+      </View>
+    );
+  }, [isFetchingNewer, styles.footerLoading, theme.subtext]);
 
   const { data: conversationData } = useQuery({
     queryKey: ['conversation', id],
@@ -123,8 +163,17 @@ const Conversation = () => {
     conversationData?.members?.[0];
   const otherUser = otherMember?.user;
 
-  const { isOnline: isSocketOnline } = useOnlineStatus(otherUser?.id);
-  const isOtherUserOnline = isSocketOnline || !!otherUser?.isOnline;
+  // Presence (already filtered by both users' privacy settings on the server).
+  // Not shown for groups: "the first other member is online" is misleading.
+  const { isOnline: isOtherUserOnline, lastActive: otherLastActive } =
+    useOnlineStatus(conversationData?.isGroup ? undefined : otherUser?.id);
+  const activeStatusText = isOtherUserOnline
+    ? t('messaging.conversation.activeNow')
+    : otherLastActive
+    ? t('messaging.conversation.activeAgo', {
+        time: timeAgo(otherLastActive, t('common.time.justNowLower')),
+      })
+    : null;
 
   const groupMembers =
     conversationData?.members?.filter(m => m.userId !== currentUserId) || [];
@@ -158,6 +207,71 @@ const Conversation = () => {
     return map;
   }, [conversationData?.members]);
 
+  // Instagram-style receipt: only under the newest message, and only if it's
+  // mine. Status is derived from the other members' read cursors.
+  const receipt = useMemo(() => {
+    const newest = messages[0];
+    const members = conversationData?.members;
+    if (!newest?.id || !newest.seq || !currentUserId || !members) return null;
+    const newestSenderId = newest.sender?.id || newest.senderId;
+    if (newestSenderId !== currentUserId) return null;
+
+    const others = members.filter(m => m.userId !== currentUserId);
+    const seenBy = others.filter(m => (m.lastReadSeq ?? 0) >= newest.seq!);
+
+    let label = t('messaging.conversation.receiptSent');
+    if (seenBy.length > 0) {
+      if (!conversationData?.isGroup) {
+        label = t('messaging.conversation.receiptSeen');
+      } else if (seenBy.length === others.length) {
+        label = t('messaging.conversation.receiptSeenByEveryone');
+      } else {
+        const names = seenBy.map(
+          m => m.nickname || m.user?.name || m.user?.username || '',
+        );
+        label =
+          names.length > 3
+            ? t('messaging.conversation.receiptSeenByMore', {
+                names: names.slice(0, 3).join(', '),
+                count: names.length - 3,
+              })
+            : t('messaging.conversation.receiptSeenBy', {
+                names: names.join(', '),
+              });
+      }
+    }
+    return { messageId: newest.id, label };
+  }, [messages, conversationData, currentUserId, t]);
+
+  const typingText = useMemo(() => {
+    if (typingUserIds.length === 0) return null;
+    if (!conversationData?.isGroup)
+      return t('messaging.conversation.typing', { name: displayName });
+    const names = typingUserIds.map(uid => {
+      const m = conversationData?.members?.find(x => x.userId === uid);
+      return (
+        m?.nickname ||
+        m?.user?.name ||
+        m?.user?.username ||
+        t('messaging.conversation.someone')
+      );
+    });
+    const who =
+      names.length === 1
+        ? names[0]
+        : names.length === 2
+        ? t('messaging.conversation.typingTwo', {
+            first: names[0],
+            second: names[1],
+          })
+        : t('messaging.conversation.typingMany', {
+            first: names[0],
+            second: names[1],
+            count: names.length - 2,
+          });
+    return t('messaging.conversation.typing', { name: who });
+  }, [typingUserIds, conversationData, displayName, t]);
+
   const renderItem = useCallback(
     ({ item, index }: { item: IMessage; index: number }) => {
       const previous =
@@ -169,7 +283,7 @@ const Conversation = () => {
           : (item.senderId as any)?.id);
       const senderNickname = senderId ? nicknameMap.get(senderId) : undefined;
 
-      return (
+      const message = (
         <Message
           item={item}
           previous={previous}
@@ -182,15 +296,27 @@ const Conversation = () => {
           onDelete={handleDeleteMessage}
           onForward={noop}
           onPin={handlePinMessage}
-          onReply={noop}
+          onReply={handleStartReply}
+          onPressReplyQuote={jumpToSeq}
           onSelectEmoji={handleReact}
           onEdit={handleStartEdit}
           onRetry={handleRetryMessage}
+          receiptLabel={
+            receipt && item.id === receipt.messageId ? receipt.label : undefined
+          }
         />
+      );
+      return item.seq !== undefined && item.seq === highlightSeq ? (
+        <View style={styles.highlighted}>{message}</View>
+      ) : (
+        message
       );
     },
     [
       messages,
+      highlightSeq,
+      styles.highlighted,
+      receipt,
       nicknameMap,
       isRefreshing,
       user?.id,
@@ -201,8 +327,24 @@ const Conversation = () => {
       handlePinMessage,
       handleReact,
       handleRetryMessage,
+      handleStartReply,
+      jumpToSeq,
     ],
   );
+
+  // "Đang trả lời <name>" in the input bar; nickname wins, like in the list.
+  const replyingToName = useMemo(() => {
+    if (!replyingTo) return undefined;
+    const senderId = replyingTo.sender?.id || replyingTo.senderId;
+    if (senderId && senderId === currentUserId)
+      return t('messaging.conversation.yourself');
+    return (
+      (senderId && nicknameMap.get(senderId)) ||
+      replyingTo.sender?.name ||
+      replyingTo.sender?.username ||
+      undefined
+    );
+  }, [replyingTo, currentUserId, nicknameMap, t]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -228,16 +370,17 @@ const Conversation = () => {
             disabled
             isOnline={isOtherUserOnline}
           />
-          <View>
+          <View style={styles.headerTitle}>
             <BaseText typography={Typography.bodyBold.medium} numberOfLines={1}>
               {displayName}
             </BaseText>
-            {otherUser?.showActiveStatus && user?.showActiveStatus ? (
+            {activeStatusText ? (
               <BaseText
                 typography={Typography.bodyRegular.xSmall}
-                color={theme.activeGreen}
+                color={isOtherUserOnline ? theme.activeGreen : theme.subtext}
+                numberOfLines={1}
               >
-                {timeAgo(otherUser?.lastActive, 'Đang hoạt động')}
+                {activeStatusText}
               </BaseText>
             ) : null}
           </View>
@@ -283,164 +426,60 @@ const Conversation = () => {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={0}
       >
-        <View style={styles.flex1}>
+        <DismissKeyboardView style={styles.flex1}>
           <FlashList
             ref={listRef}
             inverted={true}
-            data={messages}
+            data={listData}
             extraData={activePlayingVideoId}
             keyExtractor={keyExtractor}
             renderItem={renderItem}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             onScroll={handleScroll}
             scrollEventThrottle={16}
-            onEndReached={handleLoadMore}
+            // Not wired until rows render: an empty list would fire these
+            // immediately and load extra pages nobody has scrolled to.
+            onEndReached={isTransitionDone ? handleLoadMore : undefined}
             onEndReachedThreshold={0.3}
             ListFooterComponent={renderFooter}
+            onStartReached={isTransitionDone ? handleLoadNewer : undefined}
+            onStartReachedThreshold={0.3}
+            ListHeaderComponent={renderHeader}
             refreshing={isRefreshing}
             onRefresh={handleRefresh}
           />
-          {isOtherTyping ? (
+          {typingText ? (
             <View style={styles.typingContainer}>
               <BaseText
                 typography={Typography.bodyRegular.xSmall}
                 color={theme.subtext}
+                numberOfLines={1}
               >
-                {displayName} đang soạn tin nhắn...
+                {typingText}
               </BaseText>
             </View>
           ) : null}
-          <View style={styles.inputContainer}>
-            <View style={styles.unifiedInputWrapper}>
-              {editingMessage ? (
-                <View style={styles.editBarContainer}>
-                  <View style={styles.editBarAccentLine} />
-                  <View style={styles.editBarContent}>
-                    <BaseText
-                      typography={Typography.bodyBold.small}
-                      color={theme.primaryBlue}
-                    >
-                      Chỉnh sửa tin nhắn
-                    </BaseText>
-                    <BaseText
-                      typography={Typography.bodyRegular.small}
-                      color={theme.subtext}
-                      numberOfLines={1}
-                    >
-                      {editingMessage.content}
-                    </BaseText>
-                  </View>
-                  <TouchableOpacity
-                    style={styles.cancelEditButton}
-                    onPress={handleCancelEdit}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <CrossIcon width={10} height={10} color={theme.subtext} />
-                  </TouchableOpacity>
-                </View>
-              ) : null}
-              {selectedMedia ? (
-                <View style={styles.mediaPreviewContainer}>
-                  <View style={styles.mediaPreviewWrapper}>
-                    <FastImage
-                      source={{ uri: selectedMedia.uri }}
-                      style={styles.mediaPreviewThumb}
-                      resizeMode="cover"
-                    />
-                    {selectedMedia.type === 'video' ? (
-                      <View style={styles.videoBadgeSmall}>
-                        <PlayIcon width={10} height={10} color={theme.white} />
-                      </View>
-                    ) : null}
-                    <TouchableOpacity
-                      style={styles.removeMediaButton}
-                      onPress={() => setSelectedMedia(null)}
-                      disabled={isUploading}
-                    >
-                      <CrossIcon width={12} height={12} color={theme.white} />
-                    </TouchableOpacity>
-                    {isUploading ? (
-                      <View style={styles.uploadingOverlay}>
-                        <ActivityIndicator size="small" color={theme.white} />
-                      </View>
-                    ) : null}
-                  </View>
-                </View>
-              ) : null}
-              <View style={styles.messageInputRow}>
-                {(!isTexting || messageContent.trim().length === 0) &&
-                !editingMessage ? (
-                  <TouchableOpacity
-                    style={styles.cameraIcon}
-                    onPress={async () => {
-                      const media = await pickMedia('all');
-                      if (media) setSelectedMedia(media);
-                    }}
-                    disabled={isUploading}
-                  >
-                    <CameraLightIcon height={20} width={20} />
-                  </TouchableOpacity>
-                ) : null}
-                <View style={styles.textInputWrapper}>
-                  <BaseTextInput
-                    style={[styles.textInput, { height: computedInputHeight }]}
-                    ref={inputRef}
-                    placeholder={
-                      editingMessage
-                        ? 'Chỉnh sửa tin nhắn...'
-                        : 'Nhập tin nhắn...'
-                    }
-                    value={messageContent}
-                    onChangeText={text => {
-                      handleTyping(text);
-                      if (!text) {
-                        setInputHeight(MIN_INPUT_HEIGHT);
-                      }
-                    }}
-                    onFocus={() => setIsTexting(true)}
-                    onBlur={() => setIsTexting(false)}
-                    onContentSizeChange={e => {
-                      const nextHeight = e.nativeEvent.contentSize.height;
-                      if (nextHeight > 0) {
-                        setInputHeight(nextHeight);
-                      }
-                    }}
-                    onSubmitEditing={handleSend}
-                    multiline={true}
-                  />
-                </View>
-                {messageContent.trim().length > 0 ||
-                selectedMedia ||
-                editingMessage ? (
-                  <TouchableOpacity
-                    onPress={handleSend}
-                    disabled={isUploading}
-                    style={styles.sendButton}
-                  >
-                    {isUploading ? (
-                      <ActivityIndicator
-                        size="small"
-                        color={theme.primaryBlue}
-                      />
-                    ) : (
-                      <BaseText
-                        typography={Typography.bodyBold.medium}
-                        color={theme.primaryBlue}
-                      >
-                        Gửi
-                      </BaseText>
-                    )}
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-            </View>
-          </View>
+          <ChatInput
+            inputRef={inputRef}
+            editingMessage={editingMessage}
+            replyingTo={replyingTo}
+            replyingToName={replyingToName}
+            selectedMedia={selectedMedia}
+            isUploading={isUploading}
+            onCancelEdit={handleCancelEdit}
+            onCancelReply={handleCancelReply}
+            onSelectMedia={setSelectedMedia}
+            onSend={handleSend}
+            onTypingChange={handleTypingChange}
+          />
           <Animated.View
             style={[styles.fabContainer, { opacity: fadeAnim }]}
-            pointerEvents={showScrollButton ? 'auto' : 'none'}
+            pointerEvents={showScrollButton || hasNewer ? 'auto' : 'none'}
           >
-            <TouchableOpacity style={styles.fabButton} onPress={() => scrollToBottom()}>
+            <TouchableOpacity style={styles.fabButton} onPress={jumpToLatest}>
               <ArrowToLeft
                 height={24}
                 width={24}
@@ -448,9 +487,9 @@ const Conversation = () => {
               />
             </TouchableOpacity>
           </Animated.View>
-        </View>
+        </DismissKeyboardView>
       </KeyboardAvoidingView>
-      {isLoading && !isRefreshing && (
+      {(isLoading || !isTransitionDone) && !isRefreshing && (
         <View style={[StyleSheet.absoluteFill, styles.loadingOverlay]}>
           <ActivityIndicator size="large" color={theme.black} />
         </View>
@@ -463,6 +502,10 @@ export default memo(Conversation);
 
 const getStyles = (theme: Theme) =>
   StyleSheet.create({
+    headerTitle: {
+      flexDirection: 'column',
+      maxWidth: 150,
+    },
     container: {
       flex: 1,
       backgroundColor: theme.background,
@@ -501,10 +544,6 @@ const getStyles = (theme: Theme) =>
       paddingTop: 8,
       paddingBottom: 8,
     },
-    inputContainer: {
-      paddingHorizontal: 16,
-      paddingBottom: 8,
-    },
     fabContainer: {
       position: 'absolute',
       bottom: 60,
@@ -524,132 +563,18 @@ const getStyles = (theme: Theme) =>
       shadowRadius: 6,
       elevation: 4,
     },
-    unifiedInputWrapper: {
-      borderWidth: 1,
-      borderColor: theme.border,
-      borderRadius: 22,
-      backgroundColor: theme.input,
-      overflow: 'hidden',
-    },
-    messageInputRow: {
-      flexDirection: 'row',
-      alignItems: 'flex-end',
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      minHeight: 44,
-      gap: 8,
-    },
-    cameraIcon: {
-      backgroundColor: theme.bubbleLavender,
-      borderRadius: 16,
-      width: 32,
-      height: 32,
-      justifyContent: 'center',
-      alignItems: 'center',
-      alignSelf: 'flex-end',
-      marginBottom: 0,
-    },
-    textInputWrapper: {
-      flex: 1,
-      justifyContent: 'center',
-      minHeight: 32,
-    },
-    textInput: {
-      paddingVertical: 4,
-      paddingHorizontal: 4,
-    },
-    sendButton: {
-      paddingHorizontal: 8,
-      paddingVertical: 8,
-      justifyContent: 'center',
-      alignItems: 'center',
-      alignSelf: 'flex-end',
-    },
-    mediaPreviewContainer: {
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      backgroundColor: theme.input,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.border,
-      flexDirection: 'row',
-    },
-    mediaPreviewWrapper: {
-      width: 56,
-      height: 56,
-      borderRadius: 8,
-      position: 'relative',
-      overflow: 'hidden',
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: theme.border,
-    },
-    mediaPreviewThumb: {
-      width: '100%',
-      height: '100%',
-    },
-    videoBadgeSmall: {
-      position: 'absolute',
-      bottom: 4,
-      left: 4,
-      backgroundColor: theme.overlaySubtle,
-      borderRadius: 4,
-      padding: 4,
-    },
-    removeMediaButton: {
-      position: 'absolute',
-      top: 4,
-      right: 4,
-      width: 20,
-      height: 20,
-      borderRadius: 10,
-      backgroundColor: theme.overlayDark,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    uploadingOverlay: {
-      position: 'absolute',
-      top: 0,
-      left: 0,
-      right: 0,
-      bottom: 0,
-      backgroundColor: theme.overlayMedium,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
     loadingOverlay: {
       justifyContent: 'center',
       alignItems: 'center',
       top: 48,
     },
-    editBarContainer: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-      backgroundColor: theme.input,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.border,
-      gap: 8,
-    },
-    editBarAccentLine: {
-      width: 4,
-      height: 28,
-      borderRadius: 4,
-      backgroundColor: theme.primaryBlue,
-    },
-    editBarContent: {
-      flex: 1,
-    },
-    cancelEditButton: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
-      backgroundColor: theme.darkGrey,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
     footerLoading: {
       paddingVertical: 12,
       alignItems: 'center',
+    },
+    highlighted: {
+      backgroundColor: `${theme.primaryBlue}33`,
+      borderRadius: 12,
     },
     typingContainer: {
       paddingHorizontal: 16,

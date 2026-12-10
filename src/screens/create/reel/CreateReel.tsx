@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import {
   View,
   StyleSheet,
@@ -34,6 +35,7 @@ import { mediaApi } from '~/api';
 type RouteProps = RouteProp<AuthenticatedStackParamList, 'CreateReel'>;
 
 const CreateReel = () => {
+  const { t } = useTranslation();
   const { top } = useSafeAreaInsets();
   const { theme } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
@@ -70,7 +72,7 @@ const CreateReel = () => {
         caption: '',
       });
 
-      Alert.alert('Thành công', 'Đã tạo thước phim thành công!', [
+      Alert.alert(t('create.success'), t('create.reel.createSuccess'), [
         {
           text: 'OK',
           onPress: () => {
@@ -81,10 +83,10 @@ const CreateReel = () => {
     } catch (error: any) {
       console.log('Error creating reel:', error);
       Alert.alert(
-        'Lỗi',
+        t('common.error'),
         error?.response?.data?.message ||
           error?.message ||
-          'Không thể tạo thước phim',
+          t('create.reel.createFailed'),
       );
     } finally {
       setIsUploading(false);
@@ -144,7 +146,7 @@ const CreateReel = () => {
                 color={theme.white}
                 typography={Typography.bodyMedium.medium}
               >
-                Không thể phát nội dung
+                {t('create.cannotPlay')}
               </BaseText>
             </View>
           ) : (
@@ -172,7 +174,7 @@ const CreateReel = () => {
         </TouchableOpacity>
         <TouchableOpacity style={styles.storyButton}>
           <BaseText typography={Typography.bodyBold.medium} color={theme.white}>
-            Thước phim
+            {t('create.reel.reelButton')}
           </BaseText>
         </TouchableOpacity>
         <TouchableOpacity

@@ -7,10 +7,12 @@ import {
   Platform,
   ActivityIndicator,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import React, { useMemo, useState } from 'react';
 import { Theme, useTheme, useConversationMutation } from '~/hooks';
 import { IProfileUser } from '~/interfaces';
 import { CustomHeader } from '~/components/headers';
+import { DismissKeyboardView } from '~/components/inputs';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LeftArrow, CheckCircleIcon, CrossIcon } from '~/assets/svgs';
 import { Navigation } from '~/utils';
@@ -22,6 +24,7 @@ import { userApi } from '~/api';
 
 const NewGroupMessage = () => {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useMemo(() => getStyles(theme), [theme]);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentContact, setCurrentContact] = useState<IProfileUser[]>([]);
@@ -83,7 +86,9 @@ const NewGroupMessage = () => {
       const createdConv = res.data?.data;
       if (createdConv?.id) {
         const finalName =
-          customGroupName.trim() || defaultGroupName || 'Nhóm chat';
+          customGroupName.trim() ||
+          defaultGroupName ||
+          t('messaging.newGroup.defaultName');
         Navigation.goToConversation(createdConv.id, finalName);
       }
     } catch (error) {
@@ -96,7 +101,7 @@ const NewGroupMessage = () => {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
       <CustomHeader
-        title="Nhóm mới"
+        title={t('messaging.newGroup.title')}
         LeftComponent={
           <LeftArrow height={24} width={24} onPress={() => Navigation.pop()} />
         }
@@ -113,134 +118,144 @@ const NewGroupMessage = () => {
                 typography={Typography.bodyBold.large}
                 color={canCreate ? theme.primaryBlue : theme.buttonDisabled}
               >
-                Tạo
+                {t('messaging.newGroup.create')}
               </BaseText>
             )}
           </TouchableOpacity>
         }
       />
 
-      <KeyboardAvoidingView
-        style={styles.keyboardAvoid}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <View style={styles.groupNameContainer}>
-          <BaseText
-            typography={Typography.bodyMedium.medium}
-            color={theme.subtext}
-          >
-            Tên nhóm:
-          </BaseText>
-          <BaseTextInput
-            style={styles.groupNameInput}
-            placeholder={defaultGroupName || 'Đặt tên nhóm (tuỳ chọn)'}
-            placeholderTextColor={theme.subtext}
-            value={customGroupName}
-            onChangeText={setCustomGroupName}
-            typography={Typography.bodyMedium.large}
-          />
-        </View>
-
-        <View style={styles.inputContainer}>
-          <BaseText typography={Typography.bodyMedium.large}>Đến:</BaseText>
-          <BaseTextInput
-            style={styles.toWhomInput}
-            placeholder="Tìm kiếm người dùng..."
-            placeholderTextColor={theme.subtext}
-            typography={Typography.bodyMedium.large}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-        </View>
-
-        {currentContact.length > 0 && (
-          <View style={styles.selectedSection}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.selectedList}
-              keyboardShouldPersistTaps="handled"
-            >
-              {currentContact.map(contact => (
-                <View key={contact.id} style={styles.chip}>
-                  <Avatar
-                    url={contact.avatarUrl || contact.imageUrl}
-                    size={24}
-                    disabled
-                  />
-                  <BaseText
-                    typography={Typography.bodyRegular.small}
-                    numberOfLines={1}
-                    style={styles.chipText}
-                  >
-                    {contact.username || contact.name}
-                  </BaseText>
-                  <TouchableOpacity
-                    onPress={() =>
-                      contact.id && handleRemoveContact(contact.id)
-                    }
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <CrossIcon width={12} height={12} color={theme.subtext} />
-                  </TouchableOpacity>
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-        )}
-
-        <ScrollView
-          contentContainerStyle={styles.suggestionListContent}
-          keyboardShouldPersistTaps="handled"
+      <DismissKeyboardView style={styles.keyboardAvoid}>
+        <KeyboardAvoidingView
+          style={styles.keyboardAvoid}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={styles.suggestionHeader}>
-            <BaseText typography={Typography.bodyBold.large}>Gợi ý</BaseText>
+          <View style={styles.groupNameContainer}>
+            <BaseText
+              typography={Typography.bodyMedium.medium}
+              color={theme.subtext}
+            >
+              {t('messaging.newGroup.groupNameLabel')}
+            </BaseText>
+            <BaseTextInput
+              style={styles.groupNameInput}
+              placeholder={
+                defaultGroupName || t('messaging.newGroup.groupNamePlaceholder')
+              }
+              placeholderTextColor={theme.subtext}
+              value={customGroupName}
+              onChangeText={setCustomGroupName}
+              typography={Typography.bodyMedium.large}
+            />
           </View>
 
-          <View style={styles.suggestionItems}>
-            {users.map(item => {
-              const itemAvatar = item.avatarUrl || item.imageUrl;
-              const itemKey = item.id;
-              const isSelected =
-                !!itemKey && currentContact.some(c => c.id === itemKey);
+          <View style={styles.inputContainer}>
+            <BaseText typography={Typography.bodyMedium.large}>
+              {t('messaging.newGroup.to')}
+            </BaseText>
+            <BaseTextInput
+              style={styles.toWhomInput}
+              placeholder={t('messaging.newGroup.searchPlaceholder')}
+              placeholderTextColor={theme.subtext}
+              typography={Typography.bodyMedium.large}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+          </View>
 
-              return (
-                <TouchableOpacity
-                  key={itemKey}
-                  style={styles.contactContainer}
-                  onPress={() => handleToggleContact(item)}
-                >
-                  <Avatar url={itemAvatar} size={48} disabled />
-                  <View style={styles.contactInfo}>
-                    <BaseText typography={Typography.bodySemiBold.medium}>
-                      {item.username}
+          {currentContact.length > 0 && (
+            <View style={styles.selectedSection}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.selectedList}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+              >
+                {currentContact.map(contact => (
+                  <View key={contact.id} style={styles.chip}>
+                    <Avatar
+                      url={contact.avatarUrl || contact.imageUrl}
+                      size={24}
+                      disabled
+                    />
+                    <BaseText
+                      typography={Typography.bodyRegular.small}
+                      numberOfLines={1}
+                      style={styles.chipText}
+                    >
+                      {contact.username || contact.name}
                     </BaseText>
-                    {item.name && (
-                      <BaseText
-                        typography={Typography.bodyRegular.small}
-                        color={theme.subtext}
-                      >
-                        {item.name}
+                    <TouchableOpacity
+                      onPress={() =>
+                        contact.id && handleRemoveContact(contact.id)
+                      }
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <CrossIcon width={12} height={12} color={theme.subtext} />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          )}
+
+          <ScrollView
+            contentContainerStyle={styles.suggestionListContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+          >
+            <View style={styles.suggestionHeader}>
+              <BaseText typography={Typography.bodyBold.large}>
+                {t('messaging.newGroup.suggestions')}
+              </BaseText>
+            </View>
+
+            <View style={styles.suggestionItems}>
+              {users.map(item => {
+                const itemAvatar = item.avatarUrl || item.imageUrl;
+                const itemKey = item.id;
+                const isSelected =
+                  !!itemKey && currentContact.some(c => c.id === itemKey);
+
+                return (
+                  <TouchableOpacity
+                    key={itemKey}
+                    style={styles.contactContainer}
+                    onPress={() => handleToggleContact(item)}
+                  >
+                    <Avatar url={itemAvatar} size={48} disabled />
+                    <View style={styles.contactInfo}>
+                      <BaseText typography={Typography.bodySemiBold.medium}>
+                        {item.username}
                       </BaseText>
-                    )}
-                  </View>
-                  <View style={styles.checkboxContainer}>
-                    {isSelected ? (
-                      <CheckCircleIcon
-                        width={24}
-                        height={24}
-                        color={theme.primaryBlue}
-                      />
-                    ) : (
-                      <View style={styles.uncheckedCircle} />
-                    )}
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+                      {item.name && (
+                        <BaseText
+                          typography={Typography.bodyRegular.small}
+                          color={theme.subtext}
+                        >
+                          {item.name}
+                        </BaseText>
+                      )}
+                    </View>
+                    <View style={styles.checkboxContainer}>
+                      {isSelected ? (
+                        <CheckCircleIcon
+                          width={24}
+                          height={24}
+                          color={theme.primaryBlue}
+                        />
+                      ) : (
+                        <View style={styles.uncheckedCircle} />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </DismissKeyboardView>
     </SafeAreaView>
   );
 };

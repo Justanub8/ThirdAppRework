@@ -1,5 +1,10 @@
 import axiosInstance from '~/services/axiosClient';
-import { IConversation, ConversationRole } from '~/interfaces';
+import {
+  IConversation,
+  ConversationRole,
+  SharedContentType,
+  SharedContentPage,
+} from '~/interfaces';
 import { PaginatedResponse } from '~/api/api';
 
 export const conversationApi = {
@@ -33,6 +38,16 @@ export const conversationApi = {
       },
     ),
 
+  getSharedContent: <T>(
+    id: string,
+    type: SharedContentType,
+    cursor?: string | null,
+    limit: number = 30,
+  ) =>
+    axiosInstance.get<SharedContentPage<T>>(`/conversations/${id}/shared`, {
+      params: { type, limit, ...(cursor ? { cursor } : {}) },
+    }),
+
   getConversationById: (id: string) =>
     axiosInstance.get<{ data: IConversation }>(`/conversations/${id}`),
 
@@ -57,4 +72,10 @@ export const conversationApi = {
       `/conversations/${id}/members/${targetUserId}/nickname`,
       { nickname },
     ),
+
+  leaveConversation: (id: string) =>
+    axiosInstance.post<{ message: string }>(`/conversations/${id}/leave`),
+
+  deleteConversation: (id: string) =>
+    axiosInstance.delete<{ message: string }>(`/conversations/${id}`),  
 };

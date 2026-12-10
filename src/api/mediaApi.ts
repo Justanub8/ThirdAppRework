@@ -15,6 +15,7 @@ export interface GetUploadUrlPayload {
 
 export interface ConfirmUploadPayload {
   key: string;
+  thumbnailKey?: string;
   postId?: string;
   messageId?: string;
 }
@@ -56,8 +57,6 @@ export const mediaApi = {
     } as any);
 
     if (isVideo) {
-      // Grab a poster frame from the local file (no network) so the server can
-      // store a thumbnail; viewers then never need to download the video for it.
       try {
         const thumb = await createThumbnail({ url: fileUri, timeStamp: 100 });
         if (thumb?.path) {
@@ -118,6 +117,11 @@ export const mediaApi = {
 
   getMedia: (id: string) =>
     axiosInstance.get<{ media: IMedia }>(`/media/${id}`),
+
+  getConversationMedia: (conversationId: string) =>
+    axiosInstance.get<{ media: IMedia[] }>(
+      `/media/conversation/${conversationId}`,
+    ),
 
   uploadFileToPresignedUrl: async (
     uploadUrl: string,

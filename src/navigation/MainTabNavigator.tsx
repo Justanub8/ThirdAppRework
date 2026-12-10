@@ -73,17 +73,19 @@ const ProfileTabIcon = ({
 const MainTabNavigator: React.FC = () => {
   const { theme } = useTheme();
   const styles = React.useMemo(() => getStyles(theme), [theme]);
-  const currentUser = useAuthStore(state => state.user);
+  const avatarUrl = useAuthStore(
+    state => state.user?.avatarUrl || state.user?.imageUrl,
+  );
 
   const renderProfileIcon = React.useCallback(
     (props: { focused: boolean }) => (
       <ProfileTabIcon
         focused={props.focused}
-        url={currentUser?.avatarUrl || currentUser?.imageUrl}
+        url={avatarUrl}
         focusedStyle={styles.focusedAvatar}
       />
     ),
-    [currentUser?.avatarUrl, currentUser?.imageUrl, styles.focusedAvatar],
+    [avatarUrl, styles.focusedAvatar],
   );
 
   const screenOptions = React.useMemo(
@@ -91,6 +93,7 @@ const MainTabNavigator: React.FC = () => {
       headerShown: false,
       tabBarStyle: styles.tabBar,
       tabBarShowLabel: false,
+      freezeOnBlur: true,
     }),
     [styles.tabBar],
   );

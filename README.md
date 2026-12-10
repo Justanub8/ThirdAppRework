@@ -1,43 +1,4 @@
-Tính năng hiện tại:
--Đăng nhập, đăng xuất, đăng kí tài khoản
--Like, Comment, Theo dõi, Bookmark, Repost
--Nhắn tin đơn: Giao diện tạo tin nhắn mới, sắp xếp conversation theo mốc thời gian có thay đổi của conversation, gửi ảnh/ video trong chat 
--Hiển thị Post Reel
--Video: Tua, Progress Bar, Mute
--Post: Nhiều nội dung trong cùng 1 post
--Truy cập được trang cá nhân chi tiết 
--Tạo Post, Reel
--Tối ưu Media 
--Tài khoản riêng tư 
--Comment ảnh 
--Tạo module bài đăng / reel mini để hiển thị trên UserProfile và Explore
-
-thực hiện sửa:
--Nút "xem thêm" bị vô hiệu hoá
--Đăng xuất không dọn dẹp queryClient
--Chátsocket mất kết nối khi mạng chậm không có optimístic update 
--Ghost querié ở Profile
--Các mutation hooks dùng chung boilder plate 
--Trùng lặp 2 màn xem story
--setInterval(50ms) thành useShareValue
--Re-render cascades
--renderItem bị tạo mới liên tục 
--competing state antipattern ở post 
--đưa code về dùng 1 thư viện duy nhất react native actions sheet
--đổi vị trí file của useAuthStore
-
-
-
-Cần làm thêm: 
--Thêm otp về mail/sdt khi tạo tài khoản
--Phân quyền nhóm chat, Trạng thái is Typing, Chỉnh trạng thái online, Tag người trong nhóm chat
--Viết frontend cho phần sửa xoá tin nhắn
--Viết frontend cho phần thông tin đoạn chat(đặt biệt danh ,chỉnh role, thêm account vào đoạn chat)
--Custom Pop up animation dùng chung 
-
-
-
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`(https://github.com/react-native-community/cli).
 
 # Getting Started
 

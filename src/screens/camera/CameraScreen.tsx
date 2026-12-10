@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import {
   View,
   StyleSheet,
@@ -22,6 +23,7 @@ import { CrossIcon, FlashIcon, FlashOffIcon, RepostIcon } from '~/assets/svgs';
 import { Navigation } from '~/utils';
 
 const CameraScreen = () => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = React.useMemo(() => getStyles(theme), [theme]);
 
@@ -89,7 +91,10 @@ const CameraScreen = () => {
 
   const toggleFlash = () => {
     if (!device?.hasFlash) {
-      Alert.alert('Thông báo', 'Camera hiện tại không hỗ trợ đèn flash');
+      Alert.alert(
+        t('create.camera.notice'),
+        t('create.camera.flashUnsupported'),
+      );
       return;
     }
     setFlash(prev => (prev === 'off' ? 'on' : 'off'));
@@ -119,7 +124,7 @@ const CameraScreen = () => {
         Navigation.goToCreateStory(uri, 'image');
       } catch (error) {
         console.error('Lỗi khi chụp ảnh:', error);
-        Alert.alert('Lỗi', 'Không thể chụp ảnh. Vui lòng thử lại.');
+        Alert.alert(t('common.error'), t('create.camera.photoFailed'));
       } finally {
         setIsCapturing(false);
       }
@@ -156,14 +161,14 @@ const CameraScreen = () => {
               console.error('Lỗi khi quay video:', error);
               setIsRecording(false);
               recorderRef.current = null;
-              Alert.alert('Lỗi', 'Không thể quay video. Vui lòng thử lại.');
+              Alert.alert(t('common.error'), t('create.camera.videoFailed'));
             },
           );
         } catch (error) {
           console.error('Lỗi khi bắt đầu quay video:', error);
           setIsRecording(false);
           recorderRef.current = null;
-          Alert.alert('Lỗi', 'Không thể bắt đầu quay video.');
+          Alert.alert(t('common.error'), t('create.camera.videoStartFailed'));
         }
       }
     }
@@ -173,13 +178,15 @@ const CameraScreen = () => {
     return (
       <SafeAreaView style={styles.centerContainer}>
         <BaseText typography={Typography.bodyMedium.large} color={theme.white}>
-          Ứng dụng cần quyền truy cập Camera
+          {t('create.camera.permissionNeeded')}
         </BaseText>
         <TouchableOpacity
           style={styles.permissionButton}
           onPress={requestCameraPermission}
         >
-          <BaseText color={theme.white}>Cấp quyền Camera</BaseText>
+          <BaseText color={theme.white}>
+            {t('create.camera.grantPermission')}
+          </BaseText>
         </TouchableOpacity>
       </SafeAreaView>
     );
@@ -190,7 +197,7 @@ const CameraScreen = () => {
       <SafeAreaView style={styles.centerContainer}>
         <ActivityIndicator size="large" color={theme.white} />
         <BaseText style={styles.loadingText} color={theme.white}>
-          Đang tìm thiết bị Camera...
+          {t('create.camera.searching')}
         </BaseText>
       </SafeAreaView>
     );

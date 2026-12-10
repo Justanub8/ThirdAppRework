@@ -6,10 +6,11 @@ import {
   FlatList,
   ViewToken,
 } from 'react-native';
-import React, { useState, useRef, useCallback, useMemo } from 'react';
+import React, { useRef, useCallback, useMemo } from 'react';
+import { useRecyclingState } from '@shopify/flash-list';
 import millify from 'millify';
 import { Typography } from '~/constants';
-import { BaseText } from '~/components/rn-components';
+import { BaseText, LinkText } from '~/components/rn-components';
 import { CommentIcon, MoreIcon, MessageLightIcon } from '~/assets/svgs';
 import InteractNum from '~/components/interact/InteractNum';
 import { FastImage } from '~/components/rn-components';
@@ -25,6 +26,7 @@ import { useFollowMutation, useTheme, Theme } from '~/hooks';
 import { useAuthStore, useFeedStore } from '~/store';
 import { RepostButton } from '~/components/buttons';
 import PostVideoItem from '~/components/post/components/PostVideoItem';
+import { useTranslation } from 'react-i18next';
 
 const ACTION_ICON_SIZE = 26;
 
@@ -39,7 +41,11 @@ const PostMediaItem = React.memo(
     return (
       <View style={[styles.mediaItem, { width: windowWidth }]}>
         {item.type === 'video' ? (
-          <PostVideoItem url={item?.url} isPaused={isPaused} />
+          <PostVideoItem
+            url={item?.url}
+            thumbnailUrl={item?.thumbnailUrl}
+            isPaused={isPaused}
+          />
         ) : (
           <FastImage
             source={{ uri: item?.url }}
@@ -60,17 +66,18 @@ const Post = ({
   /** Overrides the home-feed active post when provided. */
   isActive?: boolean;
 }) => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const themed = useMemo(() => getThemedStyles(theme), [theme]);
-  const [expanded, setExpanded] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [canExpand, setCanExpand] = useState(false);
-  const windowWidth = Dimensions.get('window').width;
-  const currentUser = useAuthStore(state => state.user);
-  const postUserId = post.user?.id;
-  const currentUserId = currentUser?.id;
-  const isOwnPost = !!currentUserId && currentUserId === postUserId;
   const postId = post.id || '';
+  // FlashList recycles Post components: reset per-post state when the post changes.
+  const [expanded, setExpanded] = useRecyclingState(false, [postId]);
+  const [activeIndex, setActiveIndex] = useRecyclingState(0, [postId]);
+  const [canExpand, setCanExpand] = useRecyclingState(false, [postId]);
+  const windowWidth = Dimensions.get('window').width;
+  const currentUserId = useAuthStore(state => state.user?.id);
+  const postUserId = post.user?.id;
+  const isOwnPost = !!currentUserId && currentUserId === postUserId;
   const isFeedActive = useFeedStore(s => s.activePostId === postId);
   const isActive = isActiveProp ?? isFeedActive;
   const isFollowing = !!post.isFollowing;
@@ -120,10 +127,11 @@ const Post = ({
         viewableItems.length > 0 &&
         typeof viewableItems[0].index === 'number'
       ) {
-        setActiveIndex(viewableItems[0].index);
+        // Media index doesn't affect the post's height: skip parent re-layout.
+        setActiveIndex(viewableItems[0].index, true);
       }
     },
-    [],
+    [setActiveIndex],
   );
 
   const viewabilityConfig = useRef({
@@ -133,6 +141,29 @@ const Post = ({
   const mediaKeyExtractor = useCallback(
     (item: IMedia, index: number) => item?.id || `media-${index}`,
     [],
+  );
+
+  const getMediaItemLayout = useCallback(
+    (_: ArrayLike<IMedia> | null | undefined, index: number) => ({
+      length: windowWidth,
+      offset: windowWidth * index,
+      index,
+    }),
+    [windowWidth],
+  );
+
+  const handleCaptionTextLayout = useCallback(
+    (e: { nativeEvent: { lines: unknown[] } }) => {
+      if (e.nativeEvent.lines.length > 2) {
+        setCanExpand(true);
+      }
+    },
+    [setCanExpand],
+  );
+
+  const toggleExpanded = useCallback(
+    () => setExpanded(prev => !prev),
+    [setExpanded],
   );
 
   return (
@@ -159,7 +190,7 @@ const Post = ({
                 typography={Typography.bodyRegular.small}
                 color={theme.textSecondary}
               >
-                Gợi ý cho bạn
+                {t('feed.post.suggested')}
               </BaseText>
             ) : null}
           </View>
@@ -179,7 +210,7 @@ const Post = ({
                 typography={Typography.bodySemiBold.small}
                 color={isFollowing ? theme.text : theme.white}
               >
-                {isFollowing ? 'Đang theo dõi' : 'Theo dõi'}
+                {isFollowing ? t('feed.post.following') : t('feed.post.follow')}
               </BaseText>
             </TouchableOpacity>
           )}
@@ -189,16 +220,27 @@ const Post = ({
 
       {/* Media */}
       <View style={{ width: windowWidth, aspectRatio: 1 }}>
-        <FlatList
-          data={media}
-          renderItem={renderMediaItem}
-          keyExtractor={mediaKeyExtractor}
-          pagingEnabled={true}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
-          horizontal={true}
-          showsHorizontalScrollIndicator={false}
-        />
+        {hasMultipleMedia ? (
+          <FlatList
+            key={postId}
+            data={media}
+            renderItem={renderMediaItem}
+            keyExtractor={mediaKeyExtractor}
+            getItemLayout={getMediaItemLayout}
+            initialNumToRender={1}
+            pagingEnabled={true}
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={viewabilityConfig}
+            horizontal={true}
+            showsHorizontalScrollIndicator={false}
+          />
+        ) : media.length === 1 ? (
+          <PostMediaItem
+            item={media[0]}
+            isPaused={!isActive}
+            windowWidth={windowWidth}
+          />
+        ) : null}
         {hasMultipleMedia ? (
           <View style={styles.mediaCounter} pointerEvents="none">
             <BaseText
@@ -210,9 +252,23 @@ const Post = ({
           </View>
         ) : null}
       </View>
-
-      {/* Actions */}
       <View style={styles.postBody}>
+        {hasMultipleMedia ? (
+          <View style={styles.dots} pointerEvents="none">
+            {media.map((m, i) => (
+              <View
+                key={m?.id || i}
+                style={[
+                  styles.dot,
+                  {
+                    backgroundColor:
+                      i === activeIndex ? theme.blue : theme.separator,
+                  },
+                ]}
+              />
+            ))}
+          </View>
+        ) : null}
         <View style={styles.actionRow}>
           <View style={styles.actionGroup}>
             <InteractNum
@@ -258,24 +314,6 @@ const Post = ({
               interactNum={post.shareCount ?? 0}
             />
           </View>
-
-          {hasMultipleMedia ? (
-            <View style={styles.dots} pointerEvents="none">
-              {media.map((m, i) => (
-                <View
-                  key={m?.id || i}
-                  style={[
-                    styles.dot,
-                    {
-                      backgroundColor:
-                        i === activeIndex ? theme.blue : theme.separator,
-                    },
-                  ]}
-                />
-              ))}
-            </View>
-          ) : null}
-
           <BookmarkButton
             size={ACTION_ICON_SIZE}
             id={postId}
@@ -289,11 +327,7 @@ const Post = ({
           <View style={styles.caption}>
             <BaseText
               numberOfLines={expanded ? undefined : 2}
-              onTextLayout={e => {
-                if (e.nativeEvent.lines.length > 2) {
-                  setCanExpand(true);
-                }
-              }}
+              onTextLayout={handleCaptionTextLayout}
             >
               <BaseText
                 typography={Typography.bodySemiBold.medium}
@@ -302,20 +336,20 @@ const Post = ({
                 {post.user?.username || 'Unknown'}
               </BaseText>
               {'  '}
-              <BaseText typography={Typography.bodyRegular.medium}>
+              <LinkText typography={Typography.bodyRegular.medium}>
                 {post.caption}
-              </BaseText>
+              </LinkText>
             </BaseText>
             {canExpand ? (
               <TouchableOpacity
-                onPress={() => setExpanded(prev => !prev)}
+                onPress={toggleExpanded}
                 style={styles.expandButton}
               >
                 <BaseText
                   color={theme.textSecondary}
                   typography={Typography.bodyRegular.medium}
                 >
-                  {expanded ? 'Thu gọn' : 'Xem thêm'}
+                  {expanded ? t('feed.post.collapse') : t('feed.post.seeMore')}
                 </BaseText>
               </TouchableOpacity>
             ) : null}
@@ -328,7 +362,9 @@ const Post = ({
               color={theme.textSecondary}
               typography={Typography.bodyRegular.medium}
             >
-              {`Xem tất cả ${millify(commentCount)} bình luận`}
+              {t('feed.post.viewAllComments', {
+                count: millify(commentCount) as any,
+              })}
             </BaseText>
           </TouchableOpacity>
         ) : null}
@@ -418,9 +454,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   dots: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
+    paddingTop: 8,
     flexDirection: 'row',
     justifyContent: 'center',
     gap: 4,

@@ -1,6 +1,7 @@
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import { commentApi } from '~/api';
+import { t } from '~/locales/i18n';
 
 export const useCommentMutation = () => {
   const queryClient = useQueryClient();
@@ -87,8 +88,10 @@ export const useCommentMutation = () => {
     },
     onError: (error: any) => {
       const msg =
-        error?.response?.data?.message || error?.message || 'Lỗi tạo bình luận';
-      Alert.alert('Lỗi tạo bình luận', msg);
+        error?.response?.data?.message ||
+        error?.message ||
+        t('feed.mutations.createCommentError');
+      Alert.alert(t('feed.mutations.createCommentError'), msg);
     },
   });
 

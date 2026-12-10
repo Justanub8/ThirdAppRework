@@ -26,6 +26,8 @@ import {
 } from '~/assets/svgs';
 import { postApi, reelApi, repostApi, shareApi } from '~/api';
 import { IPost, IReel, IRepost, IShare, IBookmark } from '~/interfaces';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 
 type TabType = 'posts' | 'reels' | 'reposts' | 'shares';
 type TabItem =
@@ -95,18 +97,18 @@ const extractMedia = (item: any, type: TabType) => {
   };
 };
 
-const getEmptyMessage = (type: TabType) => {
+const getEmptyMessage = (type: TabType, t: TFunction) => {
   switch (type) {
     case 'posts':
-      return 'Chưa có bài viết nào';
+      return t('feed.tabs.emptyPosts');
     case 'reels':
-      return 'Chưa có thước phim nào';
+      return t('feed.tabs.emptyReels');
     case 'reposts':
-      return 'Chưa có bài chia sẻ lại';
+      return t('feed.tabs.emptyReposts');
     case 'shares':
-      return 'Chưa có nội dung chia sẻ';
+      return t('feed.tabs.emptyShares');
     default:
-      return 'Không có nội dung';
+      return t('feed.tabs.emptyDefault');
   }
 };
 
@@ -117,6 +119,7 @@ interface TabContentProps {
 }
 
 const TabContent: React.FC<TabContentProps> = ({ type, id, theme }) => {
+  const { t } = useTranslation();
   const styles = useMemo(() => getStyles(theme), [theme]);
 
   const {
@@ -154,6 +157,27 @@ const TabContent: React.FC<TabContentProps> = ({ type, id, theme }) => {
     enabled: !!id,
   });
 
+  const keyExtractor = useCallback(
+    (item: TabItem, index: number) =>
+      item?.id ? `${type}-${item.id}` : `${type}-${index}`,
+    [type],
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: TabItem }) => {
+      const media = extractMedia(item, type);
+      if (!media?.uri) return null;
+      return (
+        <GridContent
+          uri={media.uri}
+          mediaType={media.mediaType}
+          thumbnailUri={media.thumbnailUri}
+        />
+      );
+    },
+    [type],
+  );
+
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
@@ -168,27 +192,15 @@ const TabContent: React.FC<TabContentProps> = ({ type, id, theme }) => {
         data={data}
         numColumns={3}
         contentContainerStyle={styles.flashListContent}
-        keyExtractor={(item: TabItem, index: number) =>
-          item?.id ? `${type}-${item.id}` : `${type}-${index}`
-        }
-        renderItem={({ item }: { item: TabItem }) => {
-          const media = extractMedia(item, type);
-          if (!media?.uri) return null;
-          return (
-            <GridContent
-              uri={media.uri}
-              mediaType={media.mediaType}
-              thumbnailUri={media.thumbnailUri}
-            />
-          );
-        }}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <BaseText
               color={theme.placeholder}
               typography={Typography.bodyRegular.medium}
             >
-              {getEmptyMessage(type)}
+              {getEmptyMessage(type, t)}
             </BaseText>
           </View>
         }
@@ -253,8 +265,8 @@ export interface TabsProps {
 }
 
 const Tabs: React.FC<TabsProps> = ({ id: propId, style }) => {
-  const currentUser = useAuthStore(state => state.user);
-  const id = propId || currentUser?.id || '';
+  const currentUserId = useAuthStore(state => state.user?.id);
+  const id = propId || currentUserId || '';
   const { theme } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
   const [index, setIndex] = useState(0);

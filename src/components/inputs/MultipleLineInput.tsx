@@ -11,6 +11,7 @@ import {
 import { Typography } from '~/constants';
 import { BaseTextInput } from '~/components/rn-components';
 import { useTheme } from '~/hooks';
+import useBlurOnKeyboardHide from './useBlurOnKeyboardHide';
 
 interface MultipleLineInputProps extends TextInputProps {
   maxLine?: number;
@@ -22,11 +23,15 @@ const MultipleLineInput = ({
   maxLine = 3,
   containerStyle,
   disabled,
+  onFocus,
+  onBlur,
   ...restProps
 }: MultipleLineInputProps) => {
   const { theme } = useTheme();
   const [isFocused, setIsFocused] = React.useState(false);
   const ref = React.useRef<TextInput>(null);
+  const accent = theme.facebookBlue ?? '#246BFD';
+  useBlurOnKeyboardHide(ref, isFocused);
   return (
     <Pressable
       disabled={disabled}
@@ -35,13 +40,8 @@ const MultipleLineInput = ({
       }}
       style={[
         styles.message,
-        {
-          backgroundColor: theme.input,
-          borderColor: isFocused
-            ? theme.facebookBlue ?? '#246BFD'
-            : theme.input,
-        },
-        isFocused && styles.focused,
+        { backgroundColor: theme.input },
+        isFocused && { borderColor: accent },
         {
           minHeight: 28 + 22.4 * maxLine,
         },
@@ -58,13 +58,18 @@ const MultipleLineInput = ({
         placeholderTextColor={
           restProps.placeholderTextColor ?? theme.placeholder ?? '#9e9e9e'
         }
-        onFocus={() => {
-          setIsFocused(true);
-        }}
-        onBlur={() => {
-          setIsFocused(false);
-        }}
+        selectionColor={accent}
+        cursorColor={accent}
+        textAlignVertical="top"
         {...restProps}
+        onFocus={e => {
+          setIsFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={e => {
+          setIsFocused(false);
+          onBlur?.(e);
+        }}
       />
       {disabled && <View style={[styles.disabled]} />}
     </Pressable>
@@ -77,10 +82,8 @@ const styles = StyleSheet.create({
     width: '100%',
     paddingHorizontal: 20,
     paddingVertical: 16,
-    borderWidth: 1,
-  },
-  focused: {
-    borderColor: '#246BFD',
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
   disabled: {
     ...StyleSheet.absoluteFill,

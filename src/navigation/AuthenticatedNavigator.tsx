@@ -19,6 +19,8 @@ import {
   EditProfile,
   ConversationNickname,
   ConversationPinned,
+  ConversationMedias,
+  ConversationSearch,
 } from '~/screens';
 
 const Stack = createNativeStackNavigator<AuthenticatedStackParamList>();
@@ -28,10 +30,16 @@ const AuthenticatedNavigator: React.FC = () => {
     <Stack.Navigator
       screenOptions={{
         headerShown: false,
+        freezeOnBlur: true,
       }}
     >
       <Stack.Screen name="Main" component={MainTabNavigator} />
-      <Stack.Screen name="Conversation" component={Conversation} />
+      {/* One screen per conversation id: navigating to an open chat reuses it. */}
+      <Stack.Screen
+        name="Conversation"
+        component={Conversation}
+        getId={({ params }) => params?.id}
+      />
       <Stack.Screen name="NewMessage" component={NewMessage} />
       <Stack.Screen name="UserProfile" component={UserProfile} />
       <Stack.Screen name="CreatePost" component={CreatePost} />
@@ -47,6 +55,8 @@ const AuthenticatedNavigator: React.FC = () => {
       <Stack.Screen name="ConversationDetail" component={ConversationDetail} />
       <Stack.Screen name="ConversationNickname" component={ConversationNickname}/>
       <Stack.Screen name="ConversationPinned" component={ConversationPinned}/>
+      <Stack.Screen name="ConversationMedia" component={ConversationMedias} />
+      <Stack.Screen name="ConversationSearch" component={ConversationSearch} />
     </Stack.Navigator>
   );
 };

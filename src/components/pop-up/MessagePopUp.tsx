@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import {
   Modal,
   Pressable,
@@ -86,6 +87,7 @@ const MessagePopUp = ({
   children,
 }: MessagePopupProps) => {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useMemo(() => getStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
@@ -111,41 +113,40 @@ const MessagePopUp = ({
       isDestructive?: boolean;
     }[] = [
       {
-        label: 'Trả lời',
+        label: t('messaging.popUp.reply'),
         onPress: onReply,
       },
     ];
 
     if (showCopy) {
       list.push({
-        label: 'Sao chép',
+        label: t('messaging.popUp.copy'),
         onPress: onCopy,
       });
     }
 
     if (showEdit) {
       list.push({
-        label: 'Chỉnh sửa',
+        label: t('messaging.popUp.edit'),
         onPress: onEdit,
       });
     }
 
-    
     if (showPin) {
       list.push({
-        label: isPinned ? 'Bỏ ghim tin nhắn' : 'Ghim tin nhắn',
+        label: isPinned ? t('messaging.popUp.unpin') : t('messaging.popUp.pin'),
         onPress: onPin,
       });
     }
 
     list.push({
-      label: 'Chuyển tiếp',
+      label: t('messaging.popUp.forward'),
       onPress: onForward,
     });
 
     if (showDelete) {
       list.push({
-        label: 'Xóa tin nhắn',
+        label: t('messaging.popUp.delete'),
         onPress: onDelete,
         isDestructive: true,
       });
@@ -164,6 +165,7 @@ const MessagePopUp = ({
     onDelete,
     showEdit,
     onEdit,
+    t,
   ]);
 
   const calculateTargetShift = useCallback(

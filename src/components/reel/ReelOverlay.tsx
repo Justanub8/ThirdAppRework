@@ -1,5 +1,9 @@
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import Animated, {
+  SharedValue,
+  useAnimatedStyle,
+} from 'react-native-reanimated';
 import { Typography } from '~/constants';
 import { BaseText, FastImage } from '~/components/rn-components';
 import { Avatar } from '~/components/avatar';
@@ -12,20 +16,39 @@ import BookmarkButton from '~/components/buttons/BookmarkButton';
 import { SheetManager } from 'react-native-actions-sheet';
 import { useFollowMutation, useAuthStore } from '~/hooks';
 import { RepostButton } from '~/components/buttons';
+import { useTranslation } from 'react-i18next';
 
 type ReelOverlayProps = {
   reel: IReel;
-  progress?: number;
+  /**
+   * Playback progress (0..1). Pass a SharedValue so updates run on the UI
+   * thread without re-rendering the overlay. A plain number (default 1) is
+   * rendered statically.
+   */
+  progress?: number | SharedValue<number>;
 };
 
+const ReelProgressBar = React.memo(
+  ({ progress }: { progress: SharedValue<number> }) => {
+    const activeStyle = useAnimatedStyle(() => ({
+      width: `${Math.min(Math.max(progress.value, 0), 1) * 100}%`,
+    }));
+    return (
+      <View style={styles.progressBarContainer}>
+        <Animated.View style={[styles.progressBarActive, activeStyle]} />
+      </View>
+    );
+  },
+);
+
 const ReelOverlay = ({ reel, progress = 1 }: ReelOverlayProps) => {
+  const { t } = useTranslation();
   const [isFollowing, setIsFollowing] = useState(!!reel.isFollowing);
   const [likeCount, setLikeCount] = useState(reel.likeCount || 0);
   const [bookmarkCount, setBookmarkCount] = useState(reel.bookmarkCount || 0);
   const [repostCount, setRepostCount] = useState(reel.repostCount || 0);
-  const currentUser = useAuthStore(state => state.user);
+  const currentUserId = useAuthStore(state => state.user?.id);
   const reelUserId = reel.user?.id;
-  const currentUserId = currentUser?.id;
   const isOwnReel = !!currentUserId && currentUserId === reelUserId;
   const reelId = reel.id || '';
   const { createFollow, deleteFollow } = useFollowMutation();
@@ -46,7 +69,7 @@ const ReelOverlay = ({ reel, progress = 1 }: ReelOverlayProps) => {
     setRepostCount(reel.repostCount || 0);
   }, [reel.repostCount]);
 
-  const handleFollowToggle = () => {
+  const handleFollowToggle = useCallback(() => {
     if (!reelUserId) return;
     const nextState = !isFollowing;
     setIsFollowing(nextState);
@@ -55,14 +78,37 @@ const ReelOverlay = ({ reel, progress = 1 }: ReelOverlayProps) => {
     } else {
       createFollow.mutate(reelUserId);
     }
-  };
+  }, [reelUserId, isFollowing, deleteFollow, createFollow]);
+
+  const handleLikeToggle = useCallback(
+    (isLiked: boolean) =>
+      setLikeCount(prev => (isLiked ? prev + 1 : Math.max(0, prev - 1))),
+    [],
+  );
+
+  const handleBookmarkToggle = useCallback(
+    (isBookmarked: boolean) =>
+      setBookmarkCount(prev =>
+        isBookmarked ? prev + 1 : Math.max(0, prev - 1),
+      ),
+    [],
+  );
+
+  const handleRepostToggle = useCallback(
+    (isReposted: boolean) =>
+      setRepostCount(prev => (isReposted ? prev + 1 : Math.max(0, prev - 1))),
+    [],
+  );
+
+  const openComments = useCallback(() => {
+    SheetManager.show('CommentSheet', {
+      payload: { targetId: reelId, targetType: 'Reel' },
+    });
+  }, [reelId]);
 
   return (
     <>
-      <View
-        style={[styles.bottomContainer, { bottom: 20 }]}
-        pointerEvents="box-none"
-      >
+      <View style={styles.bottomContainer} pointerEvents="box-none">
         <View style={styles.bottomLeft} pointerEvents="box-none">
           <View style={styles.reelInformation} pointerEvents="box-none">
             <Avatar
@@ -86,7 +132,9 @@ const ReelOverlay = ({ reel, progress = 1 }: ReelOverlayProps) => {
                   color={'#ffffff'}
                   typography={Typography.bodyBold.small}
                 >
-                  {isFollowing ? 'Đang theo dõi' : 'Theo dõi'}
+                  {isFollowing
+                    ? t('feed.reel.following')
+                    : t('feed.reel.follow')}
                 </BaseText>
               </TouchableOpacity>
             )}
@@ -110,11 +158,7 @@ const ReelOverlay = ({ reel, progress = 1 }: ReelOverlayProps) => {
               initialLiked={reel.isLiked}
               inactiveColor="#ffffff"
               activeColor="#F44336"
-              onLikeToggle={isLiked =>
-                setLikeCount(prev =>
-                  isLiked ? prev + 1 : Math.max(0, prev - 1),
-                )
-              }
+              onLikeToggle={handleLikeToggle}
             />
             <SizedBox height={4} />
             <BaseText color={'#ffffff'} typography={Typography.bodyBold.small}>
@@ -127,11 +171,7 @@ const ReelOverlay = ({ reel, progress = 1 }: ReelOverlayProps) => {
               height={32}
               width={32}
               color={'#ffffff'}
-              onPress={() =>
-                SheetManager.show('CommentSheet', {
-                  payload: { targetId: reelId, targetType: 'Reel' },
-                })
-              }
+              onPress={openComments}
             />
             <SizedBox height={4} />
             <BaseText color={'#ffffff'} typography={Typography.bodyBold.small}>
@@ -147,11 +187,7 @@ const ReelOverlay = ({ reel, progress = 1 }: ReelOverlayProps) => {
               initialBookmarked={reel.isBookmarked}
               inactiveColor="#ffffff"
               activeColor="#ffffff"
-              onBookmarkToggle={isBookmarked =>
-                setBookmarkCount(prev =>
-                  isBookmarked ? prev + 1 : Math.max(0, prev - 1),
-                )
-              }
+              onBookmarkToggle={handleBookmarkToggle}
             />
             <SizedBox height={4} />
             <BaseText color={'#ffffff'} typography={Typography.bodyBold.small}>
@@ -167,11 +203,7 @@ const ReelOverlay = ({ reel, progress = 1 }: ReelOverlayProps) => {
               initialReposted={reel.isReposted}
               inactiveColor="#ffffff"
               activeColor="#23d04e"
-              onRepostToggle={isReposted =>
-                setRepostCount(prev =>
-                  isReposted ? prev + 1 : Math.max(0, prev - 1),
-                )
-              }
+              onRepostToggle={handleRepostToggle}
             />
             <SizedBox height={4} />
             <BaseText color={'#ffffff'} typography={Typography.bodyBold.small}>
@@ -196,11 +228,18 @@ const ReelOverlay = ({ reel, progress = 1 }: ReelOverlayProps) => {
       </View>
 
       {reel.media?.type === 'video' ? (
-        <View style={[styles.progressBarContainer, { bottom: 4 }]}>
-          <View
-            style={[styles.progressBarActive, { width: `${progress * 100}%` }]}
-          />
-        </View>
+        typeof progress === 'number' ? (
+          <View style={styles.progressBarContainer}>
+            <View
+              style={[
+                styles.progressBarActive,
+                { width: `${progress * 100}%` },
+              ]}
+            />
+          </View>
+        ) : (
+          <ReelProgressBar progress={progress} />
+        )
       ) : null}
     </>
   );
@@ -210,6 +249,7 @@ const styles = StyleSheet.create({
   bottomContainer: {
     flexDirection: 'row',
     position: 'absolute',
+    bottom: 20,
     left: 16,
     right: 12,
     alignItems: 'flex-end',
@@ -253,6 +293,7 @@ const styles = StyleSheet.create({
   },
   progressBarContainer: {
     position: 'absolute',
+    bottom: 4,
     left: 12,
     right: 12,
     height: 2,
@@ -267,4 +308,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default ReelOverlay;
+export default React.memo(ReelOverlay);

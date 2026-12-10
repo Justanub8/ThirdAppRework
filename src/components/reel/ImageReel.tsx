@@ -5,12 +5,14 @@ import { IReel } from '~/interfaces/reel';
 import { BaseText, FastImage } from '~/components/rn-components';
 import { Typography } from '~/constants';
 import { formatMediaUrl } from '~/utils';
+import { useTranslation } from 'react-i18next';
 
 type ImageReelProps = {
   reel: IReel;
 };
 
 const ImageReel = ({ reel }: ImageReelProps) => {
+  const { t } = useTranslation();
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
 
@@ -52,7 +54,7 @@ const ImageReel = ({ reel }: ImageReelProps) => {
       ) : (
         <View style={[StyleSheet.absoluteFill, styles.errorContainer]}>
           <BaseText color="#FFFFFF" typography={Typography.bodyMedium.medium}>
-            Không thể tải nội dung ảnh
+            {t('feed.reel.imageUnavailable')}
           </BaseText>
         </View>
       )}

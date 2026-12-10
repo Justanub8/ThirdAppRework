@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import {
   View,
   StyleSheet,
@@ -32,6 +33,7 @@ import { mediaApi } from '~/api';
 type RouteProps = RouteProp<AuthenticatedStackParamList, 'CreateStory'>;
 
 const CreateStory = () => {
+  const { t } = useTranslation();
   const { top } = useSafeAreaInsets();
   const { theme } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
@@ -67,7 +69,7 @@ const CreateStory = () => {
         mediaUrl: uploadedUrl,
         type: finalType,
       });
-      Alert.alert('Thành công', 'Đã tạo tin mới thành công!', [
+      Alert.alert(t('create.success'), t('create.story.createSuccess'), [
         {
           text: 'OK',
           onPress: () => {
@@ -78,8 +80,10 @@ const CreateStory = () => {
     } catch (error: any) {
       console.log('Error creating story:', error);
       Alert.alert(
-        'Lỗi',
-        error?.response?.data?.message || error?.message || 'Không thể tạo tin',
+        t('common.error'),
+        error?.response?.data?.message ||
+          error?.message ||
+          t('create.story.createFailed'),
       );
     } finally {
       setIsUploading(false);
@@ -126,7 +130,7 @@ const CreateStory = () => {
                 color={theme.white}
                 typography={Typography.bodyMedium.medium}
               >
-                Không thể phát nội dung
+                {t('create.cannotPlay')}
               </BaseText>
             </View>
           ) : (

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useMemo, useState, useCallback } from 'react';
 import {
   View,
@@ -14,6 +15,7 @@ import {
   BaseTextInput,
   CustomHeader,
   SizedBox,
+  DismissKeyboardView,
 } from '~/components';
 import { ArrowToLeft, CameraLightIcon } from '~/assets/svgs';
 import { Typography } from '~/constants';
@@ -24,6 +26,7 @@ import { queryClient } from '~/services/queryClient';
 import { showToast } from '~/components/globals/GlobalToast';
 
 const EditProfile = () => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
 
@@ -52,7 +55,7 @@ const EditProfile = () => {
     const trimmedName = name.trim();
 
     if (!trimmedUsername) {
-      Alert.alert('Lỗi', 'Tên người dùng không được để trống');
+      Alert.alert(t('common.error'), t('profile.edit.usernameRequired'));
       return;
     }
 
@@ -80,7 +83,7 @@ const EditProfile = () => {
         queryClient.invalidateQueries({ queryKey: ['userProfile'] });
         queryClient.invalidateQueries({ queryKey: ['suggestedUsers'] });
         showToast({
-          text: 'Cập nhật trang cá nhân thành công!',
+          text: t('profile.edit.updateSuccess'),
           type: 'success',
         });
         Navigation.goBack();
@@ -90,8 +93,8 @@ const EditProfile = () => {
       const errMsg =
         err?.response?.data?.message ||
         err?.message ||
-        'Không thể cập nhật trang cá nhân';
-      Alert.alert('Lỗi', errMsg);
+        t('profile.edit.updateFailed');
+      Alert.alert(t('common.error'), errMsg);
     } finally {
       setIsSaving(false);
     }
@@ -102,7 +105,7 @@ const EditProfile = () => {
   return (
     <SafeAreaView edges={['top']} style={styles.container}>
       <CustomHeader
-        title="Chỉnh sửa trang cá nhân"
+        title={t('profile.edit.title')}
         LeftComponent={
           <TouchableOpacity
             onPress={() => Navigation.goBack()}
@@ -124,106 +127,111 @@ const EditProfile = () => {
                 typography={Typography.bodyBold.large}
                 color={theme.blue}
               >
-                Lưu
+                {t('profile.edit.save')}
               </BaseText>
             )}
           </TouchableOpacity>
         }
       />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        <SizedBox height={20} />
+      <DismissKeyboardView style={styles.flex}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
+          <SizedBox height={20} />
 
-        {/* Avatar Section */}
-        <View style={styles.avatarSection}>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={handleOpenMediaSheet}
-            style={styles.avatarWrapper}
-          >
-            <Avatar url={displayAvatarUri} size={96} onlyAvatar />
-            <View style={styles.cameraBadge}>
-              <CameraLightIcon width={16} height={16} color={theme.white} />
-            </View>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={handleOpenMediaSheet}
-            hitSlop={hitSlop8}
-          >
-            <BaseText
-              color={theme.blue}
-              typography={Typography.bodyBold.medium}
+          {/* Avatar Section */}
+          <View style={styles.avatarSection}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={handleOpenMediaSheet}
+              style={styles.avatarWrapper}
             >
-              Chỉnh sửa ảnh đại diện
-            </BaseText>
-          </TouchableOpacity>
-        </View>
+              <Avatar url={displayAvatarUri} size={96} onlyAvatar />
+              <View style={styles.cameraBadge}>
+                <CameraLightIcon width={16} height={16} color={theme.white} />
+              </View>
+            </TouchableOpacity>
 
-        <SizedBox height={32} />
-
-        {/* Input Fields */}
-        <View style={styles.formContainer}>
-          <View style={styles.fieldRow}>
-            <View style={styles.labelCol}>
-              <BaseText typography={Typography.bodyBold.medium}>Tên</BaseText>
-            </View>
-            <View style={styles.inputCol}>
-              <BaseTextInput
-                placeholder="Nhập tên của bạn"
-                placeholderTextColor={theme.placeholder}
-                typography={Typography.bodyMedium.large}
-                value={name}
-                onChangeText={setName}
-                style={styles.textInput}
-              />
-            </View>
-          </View>
-
-          <View style={styles.fieldRow}>
-            <View style={styles.labelCol}>
-              <BaseText typography={Typography.bodyBold.medium}>
-                Tên người dùng
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={handleOpenMediaSheet}
+              hitSlop={hitSlop8}
+            >
+              <BaseText
+                color={theme.blue}
+                typography={Typography.bodyBold.medium}
+              >
+                {t('profile.edit.changeAvatar')}
               </BaseText>
-            </View>
-            <View style={styles.inputCol}>
-              <BaseTextInput
-                placeholder="Nhập tên người dùng"
-                placeholderTextColor={theme.placeholder}
-                typography={Typography.bodyMedium.large}
-                value={username}
-                onChangeText={setUsername}
-                autoCapitalize="none"
-                autoCorrect={false}
-                style={styles.textInput}
-              />
-            </View>
+            </TouchableOpacity>
           </View>
 
-          {Boolean(currentUser?.email) && (
+          <SizedBox height={32} />
+
+          {/* Input Fields */}
+          <View style={styles.formContainer}>
             <View style={styles.fieldRow}>
               <View style={styles.labelCol}>
                 <BaseText typography={Typography.bodyBold.medium}>
-                  Email
+                  {t('profile.edit.nameLabel')}
                 </BaseText>
               </View>
               <View style={styles.inputCol}>
                 <BaseTextInput
-                  value={currentUser?.email}
-                  editable={false}
+                  placeholder={t('profile.edit.namePlaceholder')}
+                  placeholderTextColor={theme.placeholder}
                   typography={Typography.bodyMedium.large}
-                  style={styles.disabledInput}
+                  value={name}
+                  onChangeText={setName}
+                  style={styles.textInput}
                 />
               </View>
             </View>
-          )}
-        </View>
-      </ScrollView>
+
+            <View style={styles.fieldRow}>
+              <View style={styles.labelCol}>
+                <BaseText typography={Typography.bodyBold.medium}>
+                  {t('profile.edit.usernameLabel')}
+                </BaseText>
+              </View>
+              <View style={styles.inputCol}>
+                <BaseTextInput
+                  placeholder={t('profile.edit.usernamePlaceholder')}
+                  placeholderTextColor={theme.placeholder}
+                  typography={Typography.bodyMedium.large}
+                  value={username}
+                  onChangeText={setUsername}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  style={styles.textInput}
+                />
+              </View>
+            </View>
+
+            {Boolean(currentUser?.email) && (
+              <View style={styles.fieldRow}>
+                <View style={styles.labelCol}>
+                  <BaseText typography={Typography.bodyBold.medium}>
+                    Email
+                  </BaseText>
+                </View>
+                <View style={styles.inputCol}>
+                  <BaseTextInput
+                    value={currentUser?.email}
+                    editable={false}
+                    typography={Typography.bodyMedium.large}
+                    style={styles.disabledInput}
+                  />
+                </View>
+              </View>
+            )}
+          </View>
+        </ScrollView>
+      </DismissKeyboardView>
     </SafeAreaView>
   );
 };
@@ -233,6 +241,9 @@ const getStyles = (theme: Theme) =>
     container: {
       flex: 1,
       backgroundColor: theme.background,
+    },
+    flex: {
+      flex: 1,
     },
     scrollContent: {
       paddingBottom: 40,

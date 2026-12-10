@@ -1,3 +1,4 @@
+import { t } from '~/locales/i18n';
 import { Alert, Platform } from 'react-native';
 import Config from 'react-native-config';
 import RNFS from 'react-native-fs';
@@ -86,11 +87,12 @@ export const getMediaMimeType = (
 export const formatMediaUrl = (url?: string): string => {
   if (!url) return '';
 
-  const minioPattern = /https?:\/\/[^/]+:9000\/[^/]+\/(.+)$/;
-  const minioMatch = url.match(minioPattern);
+  // Direct SeaweedFS S3 URL: http(s)://<host>:9000/<bucket>/<key>
+  const storagePattern = /https?:\/\/[^/]+:9000\/[^/]+\/(.+)$/;
+  const storageMatch = url.match(storagePattern);
 
-  if (minioMatch) {
-    const key = minioMatch[1];
+  if (storageMatch) {
+    const key = storageMatch[1];
     const baseApi = (Config.BASE_API_URL || '')
       .replace(/\/api\/?$/, '')
       .replace(/\/+$/, '');
@@ -245,7 +247,7 @@ export async function uploadMediaFromUri(
   });
 
   if (!res.ok) {
-    throw new Error(`Upload thất bại: ${res.status}`);
+    throw new Error(t('create.media.uploadFailed', { status: res.status }));
   }
 
   if (localUri.startsWith(`file://${RNFS.CachesDirectoryPath}`)) {
@@ -311,22 +313,22 @@ export const saveMediaToDevice = async (
       downloadResult.statusCode !== 200 &&
       downloadResult.statusCode !== 206
     ) {
-      throw new Error('Tải file thất bại');
+      throw new Error(t('create.media.downloadFailed'));
     }
     await CameraRoll.saveAsset(`file://${tempPath}`, {
       type: mediaType === 'video' ? 'video' : 'photo',
     });
     await RNFS.unlink(tempPath).catch(() => {});
     Alert.alert(
-      'Thành công',
+      t('create.success'),
       mediaType === 'video'
-        ? 'Đã lưu video vào bộ sưu tập!'
-        : 'Đã lưu ảnh vào bộ sưu tập!',
+        ? t('create.media.savedVideo')
+        : t('create.media.savedPhoto'),
     );
     return true;
   } catch (error) {
     console.log('Lỗi không tải được media:', error);
-    Alert.alert('Lỗi', 'Không thể lưu nội dung về máy. Vui lòng thử lại sau.');
+    Alert.alert(t('common.error'), t('create.media.saveFailed'));
     return false;
   }
 };

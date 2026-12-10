@@ -1,4 +1,5 @@
 import { TouchableOpacity, StyleSheet, View, ScrollView } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import React, { useMemo, useState } from 'react';
 import { IEmoji } from '~/interfaces';
 import { BaseText } from '~/components/rn-components';
@@ -17,6 +18,7 @@ interface ReactBadgeProps {
 
 const ReactBadge = ({ emojis, onPress, onRemoveEmoji }: ReactBadgeProps) => {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const authUserId = useAuthStore(state => state.user?.id);
   const styles = useMemo(() => getStyles(theme), [theme]);
   const [visible, setVisible] = useState(false);
@@ -74,7 +76,7 @@ const ReactBadge = ({ emojis, onPress, onRemoveEmoji }: ReactBadgeProps) => {
         <View style={styles.popupContent}>
           <View style={styles.header}>
             <BaseText style={styles.headerTitle}>
-              Biểu cảm ({emojis.length})
+              {t('messaging.reactBadge.title', { count: emojis.length })}
             </BaseText>
           </View>
           <ScrollView
@@ -89,8 +91,12 @@ const ReactBadge = ({ emojis, onPress, onRemoveEmoji }: ReactBadgeProps) => {
                     emoji.sender?.id === authUserId),
               );
               const displayName = isMyEmoji
-                ? emoji.sender?.name || emoji.sender?.username || 'Bạn'
-                : emoji.sender?.name || emoji.sender?.username || 'Người dùng';
+                ? emoji.sender?.name ||
+                  emoji.sender?.username ||
+                  t('messaging.reactBadge.you')
+                : emoji.sender?.name ||
+                  emoji.sender?.username ||
+                  t('common.user');
               const avatarUrl = emoji.sender?.avatarUrl;
 
               const rowContent = (
@@ -102,7 +108,7 @@ const ReactBadge = ({ emojis, onPress, onRemoveEmoji }: ReactBadgeProps) => {
                     </BaseText>
                     {isMyEmoji ? (
                       <BaseText style={styles.removeHintText}>
-                        Nhấn để gỡ
+                        {t('messaging.reactBadge.tapToRemove')}
                       </BaseText>
                     ) : null}
                   </View>

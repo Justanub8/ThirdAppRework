@@ -7,7 +7,7 @@ import React, {
   useCallback,
   useMemo,
 } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import {
   RTCPeerConnection,
   RTCIceCandidate,
@@ -17,6 +17,7 @@ import {
 } from 'react-native-webrtc';
 import InCallManager from 'react-native-incall-manager';
 import { useSocket } from '~/context/SocketContext';
+import { t } from '~/locales/i18n';
 import { userApi } from '~/api';
 import { CallOverlay } from '~/components/call';
 
@@ -82,6 +83,31 @@ const ICE_SERVERS = {
   ],
 };
 
+const styles = StyleSheet.create({ root: { flex: 1 } });
+
+/** Run a best-effort native audio-routing call; failures are non-fatal. */
+const safely = (fn: () => void) => {
+  try {
+    fn();
+  } catch {}
+};
+
+/** Socket events that mean the call is over, whatever the reason. */
+const CALL_END_EVENTS = ['call-ended', 'busy', 'call-handled'] as const;
+
+const getMediaConstraints = (type: 'audio' | 'video') => ({
+  audio: true,
+  video:
+    type === 'video'
+      ? {
+          facingMode: 'user',
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30 },
+        }
+      : false,
+});
+
 export function CallProvider({ children }: { children: React.ReactNode }) {
   const socket = useSocket();
   const [state, setState] = useState<CallState>('idle');
@@ -103,27 +129,20 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   }, [call]);
 
   const cleanup = useCallback(() => {
-    try {
+    safely(() => {
       InCallManager.stopRingback();
       InCallManager.stopRingtone();
       InCallManager.stop();
-    } catch {}
+    });
 
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach(track => {
-        try {
-          track.stop();
-        } catch {}
-      });
-      localStreamRef.current = null;
-    }
+    localStreamRef.current?.getTracks().forEach(track => {
+      safely(() => track.stop());
+    });
+    localStreamRef.current = null;
 
-    if (pcRef.current) {
-      try {
-        pcRef.current.close();
-      } catch {}
-      pcRef.current = null;
-    }
+    const pc = pcRef.current;
+    if (pc) safely(() => pc.close());
+    pcRef.current = null;
 
     pendingCandidatesRef.current = [];
     setLocalStream(null);
@@ -151,29 +170,17 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
 
   const createPeerConnection = useCallback(
     async (type: 'audio' | 'video', callId: string) => {
-      if (pcRef.current) {
-        try {
-          pcRef.current.close();
-        } catch {}
-      }
+      const previous = pcRef.current;
+      if (previous) safely(() => previous.close());
 
       const pc = new RTCPeerConnection(ICE_SERVERS);
       pcRef.current = pc;
       pendingCandidatesRef.current = [];
 
       try {
-        const stream = await mediaDevices.getUserMedia({
-          audio: true,
-          video:
-            type === 'video'
-              ? {
-                  facingMode: 'user',
-                  width: { ideal: 1280 },
-                  height: { ideal: 720 },
-                  frameRate: { ideal: 30 },
-                }
-              : false,
-        });
+        const stream = await mediaDevices.getUserMedia(
+          getMediaConstraints(type),
+        );
 
         localStreamRef.current = stream;
         setLocalStream(stream);
@@ -202,13 +209,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       };
 
       pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'connected') {
-          setState('connected');
-        } else if (
-          pc.connectionState === 'failed' ||
-          pc.connectionState === 'disconnected'
-        ) {
-        }
+        if (pc.connectionState === 'connected') setState('connected');
       };
 
       return pc;
@@ -219,12 +220,16 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!socket) return;
 
+    /** The current call, only if `callId` is that call. */
+    const getActiveCall = (callId: string) =>
+      callRef.current?.callId === callId ? callRef.current : null;
+
     const handleIncomingCall = async (data: {
       callId: string;
       callerId: string;
       callType: 'audio' | 'video';
     }) => {
-      let name = 'Người dùng';
+      let name = t('messaging.call.user');
       let avatarUrl = '';
 
       try {
@@ -250,26 +255,24 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
 
       socket.emit('ringing', { callId: data.callId });
 
-      try {
+      safely(() =>
         (InCallManager as any).startRingtone(
           '_BUNDLE_',
           [0, 1000, 1000],
           'playback',
           30,
-        );
-      } catch {}
+        ),
+      );
     };
 
-    const handleRinging = () => {};
-
     const handleAccepted = async (data: { callId: string }) => {
-      const currentCall = callRef.current;
-      if (!currentCall || currentCall.callId !== data.callId) return;
+      const currentCall = getActiveCall(data.callId);
+      if (!currentCall) return;
 
-      try {
+      safely(() => {
         InCallManager.stopRingback();
         InCallManager.start({ media: currentCall.callType, auto: true });
-      } catch {}
+      });
 
       setState('connecting');
 
@@ -288,8 +291,8 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     };
 
     const handleOffer = async (data: { callId: string; sdp: any }) => {
-      const currentCall = callRef.current;
-      if (!currentCall || currentCall.callId !== data.callId) return;
+      const currentCall = getActiveCall(data.callId);
+      if (!currentCall) return;
 
       try {
         let pc = pcRef.current;
@@ -312,8 +315,8 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     };
 
     const handleAnswer = async (data: { callId: string; sdp: any }) => {
-      const currentCall = callRef.current;
-      if (!currentCall || currentCall.callId !== data.callId) return;
+      const currentCall = getActiveCall(data.callId);
+      if (!currentCall) return;
 
       try {
         const pc = pcRef.current;
@@ -327,8 +330,8 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
     };
 
     const handleIce = async (data: { callId: string; candidate: any }) => {
-      const currentCall = callRef.current;
-      if (!currentCall || currentCall.callId !== data.callId) return;
+      const currentCall = getActiveCall(data.callId);
+      if (!currentCall) return;
 
       if (data.candidate) {
         const candidate = new RTCIceCandidate(data.candidate);
@@ -345,38 +348,20 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    const handleCallEnded = () => {
-      cleanup();
-    };
-
-    const handleBusy = () => {
-      cleanup();
-    };
-
-    const handleCallHandled = () => {
-      cleanup();
-    };
-
     socket.on('incoming-call', handleIncomingCall);
-    socket.on('ringing', handleRinging);
     socket.on('accepted', handleAccepted);
     socket.on('offer', handleOffer);
     socket.on('answer', handleAnswer);
     socket.on('ice', handleIce);
-    socket.on('call-ended', handleCallEnded);
-    socket.on('busy', handleBusy);
-    socket.on('call-handled', handleCallHandled);
+    CALL_END_EVENTS.forEach(event => socket.on(event, cleanup));
 
     return () => {
       socket.off('incoming-call', handleIncomingCall);
-      socket.off('ringing', handleRinging);
       socket.off('accepted', handleAccepted);
       socket.off('offer', handleOffer);
       socket.off('answer', handleAnswer);
       socket.off('ice', handleIce);
-      socket.off('call-ended', handleCallEnded);
-      socket.off('busy', handleBusy);
-      socket.off('call-handled', handleCallHandled);
+      CALL_END_EVENTS.forEach(event => socket.off(event, cleanup));
     };
   }, [socket, cleanup, createPeerConnection]);
 
@@ -405,9 +390,9 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
             callRef.current = session;
             setState('outgoing');
 
-            try {
-              InCallManager.start({ media: callType, ringback: '_BUNDLE_' });
-            } catch {}
+            safely(() =>
+              InCallManager.start({ media: callType, ringback: '_BUNDLE_' }),
+            );
           } else {
             cleanup();
           }
@@ -420,10 +405,10 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   const acceptCall = useCallback(async () => {
     if (!socket || !call || state !== 'incoming') return;
 
-    try {
+    safely(() => {
       InCallManager.stopRingtone();
       InCallManager.start({ media: call.callType, auto: true });
-    } catch {}
+    });
 
     socket.emit(
       'accept',
@@ -463,35 +448,26 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
   }, [socket, call, state, cleanup]);
 
   const toggleMute = useCallback(() => {
-    if (localStreamRef.current) {
-      const nextState = !isMuted;
-      localStreamRef.current.getAudioTracks().forEach(track => {
-        track.enabled = !nextState;
-      });
-      setIsMuted(nextState);
-      if (call) {
-        socket?.emit('media-state', {
-          callId: call.callId,
-          mic: !nextState,
-        });
-      }
-    }
+    const stream = localStreamRef.current;
+    if (!stream) return;
+    const muted = !isMuted;
+    stream.getAudioTracks().forEach(track => {
+      track.enabled = !muted;
+    });
+    setIsMuted(muted);
+    if (call) socket?.emit('media-state', { callId: call.callId, mic: !muted });
   }, [isMuted, call, socket]);
 
   const toggleCamera = useCallback(() => {
-    if (localStreamRef.current) {
-      const nextState = !isCameraOff;
-      localStreamRef.current.getVideoTracks().forEach(track => {
-        track.enabled = !nextState;
-      });
-      setIsCameraOff(nextState);
-      if (call) {
-        socket?.emit('media-state', {
-          callId: call.callId,
-          camera: !nextState,
-        });
-      }
-    }
+    const stream = localStreamRef.current;
+    if (!stream) return;
+    const off = !isCameraOff;
+    stream.getVideoTracks().forEach(track => {
+      track.enabled = !off;
+    });
+    setIsCameraOff(off);
+    if (call)
+      socket?.emit('media-state', { callId: call.callId, camera: !off });
   }, [isCameraOff, call, socket]);
 
   const toggleSpeaker = useCallback(() => {
@@ -548,7 +524,7 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <CallContext.Provider value={contextValue}>
-      <View style={{ flex: 1 }}>
+      <View style={styles.root}>
         {children}
         <CallOverlay
           state={state}

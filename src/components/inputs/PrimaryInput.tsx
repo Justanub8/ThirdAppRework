@@ -1,118 +1,163 @@
 import { BaseTextInput, BaseTextInputProps } from '~/components/rn-components';
-import { SizedBox } from '~/components/separate-components';
 import { Typography } from '~/constants';
 import * as React from 'react';
-import { StyleSheet, TextInput, TouchableOpacity } from 'react-native';
+import {
+  Pressable,
+  StyleProp,
+  StyleSheet,
+  TextInput,
+  TextInputProps,
+  View,
+  ViewStyle,
+} from 'react-native';
 import { SvgProps } from 'react-native-svg';
-import { useState, useMemo } from 'react';
 import { useTheme } from '~/hooks';
+import { EyeHideIcon, EyeShowIcon } from '~/assets/svgs';
+import useBlurOnKeyboardHide from './useBlurOnKeyboardHide';
+
+type IconSlot = React.FC<SvgProps> | React.ReactNode;
 
 interface PrimaryInputProps extends BaseTextInputProps {
-  RightComponent?: React.FC<SvgProps> | React.ReactNode;
-  LeftComponent?: React.FC<SvgProps> | React.ReactNode;
+  RightComponent?: IconSlot;
+  LeftComponent?: IconSlot;
+  containerStyle?: StyleProp<ViewStyle>;
 }
 
-const PrimaryInput = ({
-  LeftComponent,
-  RightComponent,
-  ...textProps
-}: PrimaryInputProps) => {
-  const { theme } = useTheme();
-  const [isFocused, setIsFocused] = useState(false);
-  const ref = React.useRef<TextInput>(null);
-  const iconColor = useMemo(() => {
-    if (isFocused) {
-      return theme.facebookBlue ?? '#246BFD';
-    }
-    if (textProps?.value) {
-      return theme.icon;
-    }
-    return theme.placeholder ?? '#9e9e9e';
-  }, [textProps?.value, isFocused, theme]);
-
-  return (
-    <TouchableOpacity
-      onPress={() => {
-        ref.current?.focus();
-      }}
-      activeOpacity={0.7}
-      style={[
-        styles.container,
-        {
-          backgroundColor: theme.input,
-          borderColor: isFocused
-            ? theme.facebookBlue ?? '#246BFD'
-            : theme.input,
-        },
-        isFocused && styles.focused,
-      ]}
-    >
-      {!!LeftComponent && (
-        <>
-          {React.isValidElement(LeftComponent)
-            ? LeftComponent
-            : typeof LeftComponent === 'function' ||
-              typeof LeftComponent === 'object'
-            ? React.createElement(LeftComponent as any, {
-                width: 24,
-                height: 24,
-                color: iconColor,
-              })
-            : LeftComponent}
-          <SizedBox width={4} />
-        </>
-      )}
-      <BaseTextInput
-        ref={ref}
-        typography={
-          textProps?.value
-            ? Typography.bodySemiBold.large
-            : Typography.bodyRegular.large
-        }
-        placeholderTextColor={
-          textProps.placeholderTextColor ?? theme.placeholder ?? '#9e9e9e'
-        }
-        style={styles.input}
-        onFocus={() => {
-          setIsFocused(true);
-        }}
-        onBlur={() => {
-          setIsFocused(false);
-        }}
-        {...textProps}
-      />
-      {!!RightComponent && (
-        <>
-          <SizedBox width={12} />
-          {React.isValidElement(RightComponent)
-            ? RightComponent
-            : typeof RightComponent === 'function' ||
-              typeof RightComponent === 'object'
-            ? React.createElement(RightComponent as any, {
-                width: 20,
-                height: 20,
-                color: iconColor,
-              })
-            : RightComponent}
-        </>
-      )}
-    </TouchableOpacity>
-  );
+const renderIcon = (Icon: IconSlot, size: number, color: string) => {
+  if (!Icon) {
+    return null;
+  }
+  if (React.isValidElement(Icon)) {
+    return Icon;
+  }
+  if (typeof Icon === 'function' || typeof Icon === 'object') {
+    return React.createElement(Icon as React.FC<SvgProps>, {
+      width: size,
+      height: size,
+      color,
+    });
+  }
+  return Icon;
 };
+
+const PrimaryInput = React.forwardRef<TextInput, PrimaryInputProps>(
+  (
+    {
+      LeftComponent,
+      RightComponent,
+      containerStyle,
+      style,
+      onFocus,
+      onBlur,
+      secureTextEntry,
+      editable = true,
+      ...textProps
+    },
+    forwardedRef,
+  ) => {
+    const { theme } = useTheme();
+    const [isFocused, setIsFocused] = React.useState(false);
+    const [isSecureVisible, setIsSecureVisible] = React.useState(false);
+    const ref = React.useRef<TextInput>(null);
+    React.useImperativeHandle(forwardedRef, () => ref.current as TextInput);
+
+    useBlurOnKeyboardHide(ref, isFocused);
+
+    const accent = theme.facebookBlue ?? '#246BFD';
+    const iconColor = isFocused
+      ? accent
+      : textProps.value
+      ? theme.icon
+      : theme.placeholder ?? '#9e9e9e';
+
+    const handleFocus: TextInputProps['onFocus'] = e => {
+      setIsFocused(true);
+      onFocus?.(e);
+    };
+    const handleBlur: TextInputProps['onBlur'] = e => {
+      setIsFocused(false);
+      onBlur?.(e);
+    };
+
+    const EyeIcon = isSecureVisible ? EyeHideIcon : EyeShowIcon;
+
+    return (
+      <Pressable
+        disabled={!editable}
+        onPress={() => ref.current?.focus()}
+        style={[
+          styles.container,
+          { backgroundColor: theme.input },
+          isFocused && { borderColor: accent },
+          !editable && styles.disabled,
+          containerStyle,
+        ]}
+      >
+        {!!LeftComponent && (
+          <View style={styles.left}>
+            {renderIcon(LeftComponent, 22, iconColor)}
+          </View>
+        )}
+        <BaseTextInput
+          ref={ref}
+          typography={Typography.bodyMedium.large}
+          placeholderTextColor={
+            textProps.placeholderTextColor ?? theme.placeholder ?? '#9e9e9e'
+          }
+          selectionColor={accent}
+          cursorColor={accent}
+          editable={editable}
+          secureTextEntry={secureTextEntry && !isSecureVisible}
+          {...textProps}
+          style={[styles.input, style]}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
+        />
+        {secureTextEntry && (
+          <Pressable
+            hitSlop={8}
+            style={styles.right}
+            onPress={() => setIsSecureVisible(v => !v)}
+            accessibilityRole="button"
+            accessibilityLabel={
+              isSecureVisible ? 'Hide password' : 'Show password'
+            }
+          >
+            <EyeIcon width={20} height={20} color={iconColor} />
+          </Pressable>
+        )}
+        {!!RightComponent && (
+          <View style={styles.right}>
+            {renderIcon(RightComponent, 20, iconColor)}
+          </View>
+        )}
+      </Pressable>
+    );
+  },
+);
 
 const styles = StyleSheet.create({
   container: {
-    padding: 8,
-    borderRadius: 40,
+    minHeight: 48,
+    paddingHorizontal: 16,
+    borderRadius: 24,
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
   },
-  focused: {
-    borderColor: '#246BFD',
+  disabled: {
+    opacity: 0.5,
+  },
+  left: {
+    marginRight: 8,
+  },
+  right: {
+    marginLeft: 8,
   },
   input: {
     flex: 1,
+    paddingVertical: 12,
   },
 });
 

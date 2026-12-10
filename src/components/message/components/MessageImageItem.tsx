@@ -1,15 +1,13 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   Dimensions,
-  Image,
   TouchableOpacity,
   StyleProp,
   ImageStyle,
 } from 'react-native';
 import type { OnLoadEvent } from '@d11/react-native-fast-image';
 import { FastImage } from '~/components/rn-components';
-import { formatMediaUrl } from '~/utils';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const DEFAULT_MEDIA_WIDTH = Math.round(SCREEN_WIDTH * 0.58);
@@ -40,8 +38,6 @@ export const MessageImageItem: React.FC<MessageImageItemProps> = ({
     height: cachedDims?.height || targetWidth,
   }));
 
-  const formattedUrl = formatMediaUrl(url);
-
   const calculateAndSetDimensions = useCallback(
     (w: number, h: number) => {
       if (w > 0 && h > 0) {
@@ -61,34 +57,34 @@ export const MessageImageItem: React.FC<MessageImageItemProps> = ({
         if (url) {
           imageDimensionCache.set(url, newDims);
         }
-        setDimensions(newDims);
+        setDimensions(prev =>
+          prev.width === newDims.width && prev.height === newDims.height
+            ? prev
+            : newDims,
+        );
       }
     },
     [targetWidth, url],
   );
 
   useEffect(() => {
-    if (url && imageDimensionCache.has(url)) {
-      setDimensions(imageDimensionCache.get(url)!);
-      return;
-    }
-    if (formattedUrl) {
-      Image.getSize(
-        formattedUrl,
-        (w, h) => calculateAndSetDimensions(w, h),
-        () => {},
-      );
-    }
-  }, [calculateAndSetDimensions, formattedUrl, url]);
+    const cached = url ? imageDimensionCache.get(url) : undefined;
+    setDimensions(cached ?? { width: targetWidth, height: targetWidth });
+  }, [url, targetWidth]);
 
-  const handleLoad = (event: OnLoadEvent) => {
-    if (event?.nativeEvent?.width && event?.nativeEvent?.height) {
-      calculateAndSetDimensions(
-        event.nativeEvent.width,
-        event.nativeEvent.height,
-      );
-    }
-  };
+  const source = useMemo(() => ({ uri: url }), [url]);
+
+  const handleLoad = useCallback(
+    (event: OnLoadEvent) => {
+      if (event?.nativeEvent?.width && event?.nativeEvent?.height) {
+        calculateAndSetDimensions(
+          event.nativeEvent.width,
+          event.nativeEvent.height,
+        );
+      }
+    },
+    [calculateAndSetDimensions],
+  );
 
   return (
     <TouchableOpacity
@@ -104,7 +100,7 @@ export const MessageImageItem: React.FC<MessageImageItemProps> = ({
       ]}
     >
       <FastImage
-        source={{ uri: url }}
+        source={source}
         style={StyleSheet.absoluteFill}
         resizeMode="cover"
         onLoad={handleLoad}

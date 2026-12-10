@@ -32,11 +32,16 @@ const ReelItem = React.memo(
     const mediaUrl = item.media?.url || item.videoUrl || item.mediaUrl || '';
     const isVideo = isVideoMedia(item.media || mediaUrl);
     const isActive = index === activeIndex && isFocused;
+    const shouldMountPlayer = Math.abs(index - activeIndex) <= 1;
 
     return (
       <View style={[style, { height: availableHeight }]}>
         {isVideo ? (
-          <VideoReel reel={item} isActive={isActive} />
+          <VideoReel
+            reel={item}
+            isActive={isActive}
+            shouldMountPlayer={shouldMountPlayer}
+          />
         ) : (
           <ImageReel reel={item} />
         )}
@@ -46,8 +51,11 @@ const ReelItem = React.memo(
   (prev, next) => {
     const wasActive = prev.index === prev.activeIndex && prev.isFocused;
     const isNowActive = next.index === next.activeIndex && next.isFocused;
+    const wasNear = Math.abs(prev.index - prev.activeIndex) <= 1;
+    const isNowNear = Math.abs(next.index - next.activeIndex) <= 1;
     return (
       wasActive === isNowActive &&
+      wasNear === isNowNear &&
       prev.item === next.item &&
       prev.availableHeight === next.availableHeight &&
       prev.style === next.style
@@ -132,6 +140,12 @@ const Reels = () => {
     [],
   );
 
+  const onEndReached = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) {
+      fetchNextPage();
+    }
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+
   return (
     <View style={styles.container}>
       <FlashList
@@ -143,11 +157,7 @@ const Reels = () => {
         showsVerticalScrollIndicator={false}
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={viewabilityConfig}
-        onEndReached={() => {
-          if (hasNextPage && !isFetchingNextPage) {
-            fetchNextPage();
-          }
-        }}
+        onEndReached={onEndReached}
         onEndReachedThreshold={0.5}
       />
     </View>

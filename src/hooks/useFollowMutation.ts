@@ -1,6 +1,7 @@
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 import { followApi } from '~/api';
+import { t } from '~/locales/i18n';
 
 export const useFollowMutation = () => {
   const queryClient = useQueryClient();
@@ -79,7 +80,7 @@ export const useFollowMutation = () => {
       queryClient.invalidateQueries({ queryKey: ['Posts'] });
     },
     onError: () => {
-      Alert.alert('Lỗi theo dõi tài khoản');
+      Alert.alert(t('feed.mutations.followError'));
     },
   });
 
@@ -100,7 +101,7 @@ export const useFollowMutation = () => {
       queryClient.invalidateQueries({ queryKey: ['Posts'] });
     },
     onError: () => {
-      Alert.alert('Lỗi huỷ theo dõi tài khoản');
+      Alert.alert(t('feed.mutations.unfollowError'));
     },
   });
 

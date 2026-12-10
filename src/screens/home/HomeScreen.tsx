@@ -8,6 +8,7 @@ import {
 import * as React from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuthStore, useFeedStore } from '~/store';
+import { useShallow } from 'zustand/react/shallow';
 import { useTheme, Theme } from '~/hooks';
 import { CreateIcon, NotificationIcon } from '~/assets/svgs';
 import { FastImage } from '~/components/rn-components';
@@ -22,8 +23,10 @@ import { FlashList } from '@shopify/flash-list';
 import { Navigation } from '~/utils';
 import { useFocusEffect } from '@react-navigation/native';
 import { IPost, IProfileUser } from '~/interfaces';
+import { useTranslation } from 'react-i18next';
 
 const HomeScreen = () => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = React.useMemo(() => getStyles(theme), [theme]);
   const [isRefreshing, setIsRefreshing] = React.useState(false);
@@ -84,7 +87,14 @@ const HomeScreen = () => {
       staleTime: 60 * 1000,
     });
 
-  const currentUser = useAuthStore(state => state.user);
+  const currentUser = useAuthStore(
+    useShallow(state => ({
+      id: state.user?.id,
+      avatarUrl: state.user?.avatarUrl,
+      imageUrl: state.user?.imageUrl,
+      hasActiveStory: state.user?.hasActiveStory,
+    })),
+  );
 
   useFocusEffect(
     React.useCallback(() => {
@@ -93,18 +103,15 @@ const HomeScreen = () => {
     }, [refetchMyProfile, refetchFollowedStories]),
   );
 
+  const profileHasActiveStory = myProfile?.hasActiveStory;
   React.useEffect(() => {
-    if (
-      myProfile &&
-      currentUser &&
-      currentUser.hasActiveStory !== myProfile.hasActiveStory
-    ) {
-      useAuthStore.getState().updateUser({
-        ...currentUser,
-        hasActiveStory: myProfile.hasActiveStory,
-      });
+    if (!myProfile) return;
+    // Read the latest user at call time so only `hasActiveStory` changes.
+    const { user, updateUser } = useAuthStore.getState();
+    if (user && user.hasActiveStory !== profileHasActiveStory) {
+      updateUser({ ...user, hasActiveStory: profileHasActiveStory });
     }
-  }, [myProfile, currentUser]);
+  }, [myProfile, profileHasActiveStory, currentUser.hasActiveStory]);
 
   const handleRefresh = React.useCallback(async () => {
     setIsRefreshing(true);
@@ -123,7 +130,7 @@ const HomeScreen = () => {
 
   const effectiveUser = myProfile || currentUser;
   const hasActiveStory = Boolean(
-    myProfile?.hasActiveStory ?? currentUser?.hasActiveStory,
+    myProfile?.hasActiveStory ?? currentUser.hasActiveStory,
   );
   const isSeenStory = Boolean(myProfile?.isSeenStory);
 
@@ -157,11 +164,11 @@ const HomeScreen = () => {
         >
           <Avatar
             url={effectiveUser?.avatarUrl || effectiveUser?.imageUrl}
-            username={'Tin của bạn'}
+            username={t('feed.home.yourStory')}
             size={76}
             hasActiveStory={hasActiveStory}
             isSeenStory={isSeenStory}
-            id={effectiveUser?.id || currentUser?.id || ''}
+            id={effectiveUser?.id || currentUser.id || ''}
             onPress={() => {
               if (hasActiveStory) {
                 Navigation.goToMyActiveStory();
@@ -188,7 +195,8 @@ const HomeScreen = () => {
     ),
     [
       effectiveUser,
-      currentUser,
+      t,
+      currentUser.id,
       hasActiveStory,
       isSeenStory,
       followedStories,
@@ -198,6 +206,10 @@ const HomeScreen = () => {
   );
 
   const keyExtractor = React.useCallback((item: IPost) => item.id || '', []);
+
+  const onEndReached = React.useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const renderItem = React.useCallback(
     ({ item }: { item: IPost }) => <Post post={item} />,
@@ -211,9 +223,7 @@ const HomeScreen = () => {
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         ListHeaderComponent={renderHeader}
-        onEndReached={() => {
-          if (hasNextPage) fetchNextPage();
-        }}
+        onEndReached={onEndReached}
         onEndReachedThreshold={0.5}
         ListFooterComponent={
           isFetchingNextPage ? <ActivityIndicator size="small" /> : null

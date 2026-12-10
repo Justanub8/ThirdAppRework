@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   StyleSheet,
@@ -8,7 +8,8 @@ import {
   ViewStyle,
 } from 'react-native';
 import type { OnLoadData } from 'react-native-video';
-import { BaseVideo } from '~/components/rn-components';
+import type { OnLoadEvent } from '@d11/react-native-fast-image';
+import { BaseVideo, FastImage } from '~/components/rn-components';
 import { PlayIcon } from '~/assets/svgs';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -54,6 +55,21 @@ export const MessageVideoItem: React.FC<MessageVideoItemProps> = ({
 
   const effectivePaused =
     controlledPaused !== undefined ? controlledPaused : internalPaused;
+  const [hasStarted, setHasStarted] = useState(false);
+  useEffect(() => {
+    if (!effectivePaused) {
+      setHasStarted(true);
+    }
+  }, [effectivePaused]);
+  useEffect(() => {
+    setHasStarted(false);
+  }, [url]);
+  const shouldMountVideo = hasStarted || !effectivePaused;
+
+  const thumbnailSource = useMemo(
+    () => (thumbnailUrl ? { uri: thumbnailUrl } : undefined),
+    [thumbnailUrl],
+  );
 
   useEffect(() => {
     if (url && videoDimensionsCache.has(url)) {
@@ -75,15 +91,10 @@ export const MessageVideoItem: React.FC<MessageVideoItemProps> = ({
     }
   };
 
-  const handleLoad = (meta: OnLoadData) => {
-    let w = meta?.naturalSize?.width || 0;
-    let h = meta?.naturalSize?.height || 0;
-
-    if (w > 0 && h > 0) {
-      if (meta.naturalSize?.orientation === 'portrait' && w > h) {
-        const tmp = w;
-        w = h;
-        h = tmp;
+  const applyNaturalSize = useCallback(
+    (w: number, h: number) => {
+      if (!(w > 0 && h > 0)) {
+        return;
       }
       const ratio = w / h;
       const computedHeight = Math.round(targetWidth / ratio);
@@ -101,9 +112,35 @@ export const MessageVideoItem: React.FC<MessageVideoItemProps> = ({
       if (url) {
         videoDimensionsCache.set(url, newDims);
       }
-      setDimensions(newDims);
+      setDimensions(prev =>
+        prev.width === newDims.width && prev.height === newDims.height
+          ? prev
+          : newDims,
+      );
+    },
+    [targetWidth, url],
+  );
+
+  const handleLoad = (meta: OnLoadData) => {
+    let w = meta?.naturalSize?.width || 0;
+    let h = meta?.naturalSize?.height || 0;
+    if (meta?.naturalSize?.orientation === 'portrait' && w > h) {
+      const tmp = w;
+      w = h;
+      h = tmp;
     }
+    applyNaturalSize(w, h);
   };
+
+  const handleThumbnailLoad = useCallback(
+    (event: OnLoadEvent) => {
+      if (url && videoDimensionsCache.has(url)) {
+        return;
+      }
+      applyNaturalSize(event?.nativeEvent?.width, event?.nativeEvent?.height);
+    },
+    [applyNaturalSize, url],
+  );
 
   return (
     <View
@@ -121,21 +158,31 @@ export const MessageVideoItem: React.FC<MessageVideoItemProps> = ({
         delayLongPress={250}
         style={StyleSheet.absoluteFill}
       >
-        <BaseVideo
-          uri={url}
-          style={StyleSheet.absoluteFill}
-          resizeMode="cover"
-          paused={effectivePaused}
-          repeat={repeat}
-          onLoad={handleLoad}
-          onEnd={() => {
-            if (!repeat && onTogglePlay) {
-              onTogglePlay(videoId || url);
-            } else if (!repeat) {
-              setInternalPaused(true);
-            }
-          }}
-        />
+        {shouldMountVideo ? (
+          <BaseVideo
+            uri={url}
+            posterUri={thumbnailUrl}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+            paused={effectivePaused}
+            repeat={repeat}
+            onLoad={handleLoad}
+            onEnd={() => {
+              if (!repeat && onTogglePlay) {
+                onTogglePlay(videoId || url);
+              } else if (!repeat) {
+                setInternalPaused(true);
+              }
+            }}
+          />
+        ) : thumbnailSource ? (
+          <FastImage
+            source={thumbnailSource}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+            onLoad={handleThumbnailLoad}
+          />
+        ) : null}
       </TouchableOpacity>
 
       {effectivePaused ? (

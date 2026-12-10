@@ -1,9 +1,10 @@
 import { View, StyleSheet, TouchableOpacity, Alert } from 'react-native';
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CustomHeader } from '~/components/headers';
 import { LeftArrow } from '~/assets/svgs';
-import { Theme, useAuthStore, useTheme } from '~/hooks';
+import { Theme, useAuthStore, useLanguage, useTheme } from '~/hooks';
 import { BaseText } from '~/components/rn-components';
 import { userApi } from '~/api';
 import { Typography } from '~/constants';
@@ -11,6 +12,8 @@ import { Navigation } from '~/utils';
 import { logoutUser } from '~/services/authService';
 
 const Setting = () => {
+  const { t } = useTranslation();
+  const { language, setLanguage } = useLanguage();
   const { theme, mode, setMode } = useTheme();
   const styles = React.useMemo(() => getStyles(theme), [theme]);
   const currentUser = useAuthStore(state => state.user);
@@ -28,7 +31,7 @@ const Setting = () => {
         updateUser(res.data.user);
       }
     } catch (err) {
-      console.error('Lỗi cập nhật trạng thái hoạt động:', err);
+      console.error(t('settings.activeStatusError'), err);
     }
   };
 
@@ -40,8 +43,12 @@ const Setting = () => {
         updateUser(res.data.user);
       }
     } catch (err) {
-      console.error('Lỗi cập nhật quyền riêng tư:', err);
+      console.error(t('settings.privateError'), err);
     }
+  };
+
+  const handleToggleLanguage = () => {
+    setLanguage(language === 'vi' ? 'en' : 'vi');
   };
 
   const hitSlop8 = { top: 8, bottom: 8, left: 8, right: 8 };
@@ -49,7 +56,7 @@ const Setting = () => {
   return (
     <SafeAreaView style={styles.container}>
       <CustomHeader
-        title="Cài đặt và Hoạt động"
+        title={t('settings.title')}
         LeftComponent={
           <TouchableOpacity
             onPress={() => Navigation.goBack()}
@@ -62,13 +69,15 @@ const Setting = () => {
       <View style={styles.settingContainer}>
         <TouchableOpacity style={styles.settingRow} onPress={handleToggleTheme}>
           <BaseText color={theme.text} typography={Typography.bodyBold.medium}>
-            Chế độ tối
+            {t('settings.darkMode')}
           </BaseText>
           <BaseText
             color={theme.placeholder}
             typography={Typography.bodyRegular.medium}
           >
-            {mode === 'dark' ? 'Tối' : 'Sáng'}
+            {mode === 'dark'
+              ? t('settings.themeDark')
+              : t('settings.themeLight')}
           </BaseText>
         </TouchableOpacity>
 
@@ -77,13 +86,15 @@ const Setting = () => {
           onPress={handleToggleActiveStatus}
         >
           <BaseText color={theme.text} typography={Typography.bodyBold.medium}>
-            Trạng thái hoạt động
+            {t('settings.activeStatus')}
           </BaseText>
           <BaseText
             color={theme.placeholder}
             typography={Typography.bodyRegular.medium}
           >
-            {currentUser?.showActiveStatus !== false ? 'Bật' : 'Tắt'}
+            {currentUser?.showActiveStatus !== false
+              ? t('common.on')
+              : t('common.off')}
           </BaseText>
         </TouchableOpacity>
 
@@ -92,35 +103,48 @@ const Setting = () => {
           onPress={handleTogglePrivate}
         >
           <BaseText color={theme.text} typography={Typography.bodyBold.medium}>
-            Tài khoản riêng tư
+            {t('settings.privateAccount')}
           </BaseText>
           <BaseText
             color={theme.placeholder}
             typography={Typography.bodyRegular.medium}
           >
-            {currentUser?.isPrivate ? 'Bật' : 'Tắt'}
+            {currentUser?.isPrivate ? t('common.on') : t('common.off')}
+          </BaseText>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.settingRow}
+          onPress={handleToggleLanguage}
+        >
+          <BaseText color={theme.text} typography={Typography.bodyBold.medium}>
+            {t('settings.language')}
+          </BaseText>
+          <BaseText
+            color={theme.placeholder}
+            typography={Typography.bodyRegular.medium}
+          >
+            {language === 'vi'
+              ? t('settings.languageVi')
+              : t('settings.languageEn')}
           </BaseText>
         </TouchableOpacity>
 
         <TouchableOpacity
           style={styles.settingRow}
           onPress={() => {
-            Alert.alert(
-              'Đăng xuất',
-              'Bạn có chắc chắn muốn đăng xuất tài khoản?',
-              [
-                { text: 'Huỷ', style: 'cancel' },
-                {
-                  text: 'Đăng xuất',
-                  style: 'destructive',
-                  onPress: () => logoutUser(),
-                },
-              ],
-            );
+            Alert.alert(t('settings.logout'), t('settings.logoutConfirm'), [
+              { text: t('common.cancel'), style: 'cancel' },
+              {
+                text: t('settings.logout'),
+                style: 'destructive',
+                onPress: () => logoutUser(),
+              },
+            ]);
           }}
         >
           <BaseText color={theme.red} typography={Typography.bodyBold.medium}>
-            Đăng xuất
+            {t('settings.logout')}
           </BaseText>
         </TouchableOpacity>
       </View>

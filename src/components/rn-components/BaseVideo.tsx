@@ -11,6 +11,8 @@ export interface BaseVideoProps extends Omit<ReactVideoProps, 'source'> {
   uri?: string;
   source?: ReactVideoSource;
   bufferConfig?: BufferConfig;
+  /** Remote poster image (e.g. media.thumbnailUrl), shown until the first frame renders. */
+  posterUri?: string | null;
 }
 
 const DEFAULT_BUFFER_CONFIG: BufferConfig = {
@@ -22,7 +24,7 @@ const DEFAULT_BUFFER_CONFIG: BufferConfig = {
 };
 
 const BaseVideo = forwardRef<VideoRef, BaseVideoProps>((props, ref) => {
-  const { uri, source, bufferConfig, ...rest } = props;
+  const { uri, source, bufferConfig, posterUri, ...rest } = props;
 
   const mergedBufferConfig = useMemo<BufferConfig>(() => {
     return {
@@ -53,7 +55,25 @@ const BaseVideo = forwardRef<VideoRef, BaseVideoProps>((props, ref) => {
     return source || { uri: '' };
   }, [uri, source, mergedBufferConfig]);
 
-  return <Video ref={ref} source={formattedSource} {...rest} />;
+  const poster = useMemo(
+    () =>
+      posterUri
+        ? {
+            source: { uri: formatMediaUrl(posterUri) },
+            resizeMode: rest.resizeMode ?? 'contain',
+          }
+        : undefined,
+    [posterUri, rest.resizeMode],
+  );
+
+  return (
+    <Video
+      ref={ref}
+      source={formattedSource}
+      {...(poster ? { poster } : null)}
+      {...rest}
+    />
+  );
 });
 
 BaseVideo.displayName = 'BaseVideo';

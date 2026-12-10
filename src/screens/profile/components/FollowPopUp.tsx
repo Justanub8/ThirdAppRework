@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, {
   ReactNode,
   useState,
@@ -39,6 +40,7 @@ export const FollowPopUp: React.FC<FollowPopUpProps> = ({
   onClose,
   children,
 }) => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = useMemo(() => getStyles(theme), [theme]);
 
@@ -118,7 +120,7 @@ export const FollowPopUp: React.FC<FollowPopUpProps> = ({
           />
           <View style={styles.userInfo}>
             <BaseText typography={Typography.bodyBold.medium} numberOfLines={1}>
-              {item.username || 'Người dùng'}
+              {item.username || t('common.user')}
             </BaseText>
             {Boolean(item.name) && (
               <BaseText
@@ -133,7 +135,7 @@ export const FollowPopUp: React.FC<FollowPopUpProps> = ({
         </TouchableOpacity>
       );
     },
-    [styles, theme.placeholder, handlePressUser],
+    [styles, theme.placeholder, handlePressUser, t],
   );
 
   const keyExtractor = useCallback(
@@ -179,7 +181,9 @@ export const FollowPopUp: React.FC<FollowPopUpProps> = ({
                     activeTab === 'followers' ? theme.text : theme.placeholder
                   }
                 >
-                  Người theo dõi ({followers.length})
+                  {t('profile.followPopUp.followersTab', {
+                    count: followers.length,
+                  })}
                 </BaseText>
               </TouchableOpacity>
 
@@ -201,7 +205,9 @@ export const FollowPopUp: React.FC<FollowPopUpProps> = ({
                     activeTab === 'following' ? theme.text : theme.placeholder
                   }
                 >
-                  Đang theo dõi ({following.length})
+                  {t('profile.followPopUp.followingTab', {
+                    count: following.length,
+                  })}
                 </BaseText>
               </TouchableOpacity>
             </View>
@@ -226,8 +232,8 @@ export const FollowPopUp: React.FC<FollowPopUpProps> = ({
                     style={styles.emptyText}
                   >
                     {activeTab === 'followers'
-                      ? 'Chưa có người theo dõi nào'
-                      : 'Chưa theo dõi người dùng nào'}
+                      ? t('profile.followPopUp.noFollowers')
+                      : t('profile.followPopUp.noFollowing')}
                   </BaseText>
                 </View>
               }

@@ -7,8 +7,10 @@ import {
   KeyboardAvoidingView,
   ActivityIndicator,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import { CustomHeader } from '~/components/headers';
+import { DismissKeyboardView } from '~/components/inputs';
 import { CameraLightIcon, LeftArrow } from '~/assets/svgs';
 import { BaseText, BaseTextInput } from '~/components/rn-components';
 import { Avatar } from '~/components/avatar';
@@ -28,6 +30,7 @@ import { SizedBox } from '~/components/separate-components';
 
 const NewMessage = () => {
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = React.useMemo(() => getStyles(theme), [theme]);
   const [isFront, setIsFront] = useState(false);
   const [isTexting, setIsTexting] = useState(false);
@@ -94,7 +97,7 @@ const NewMessage = () => {
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
       <CustomHeader
-        title="Tin nhắn mới"
+        title={t('messaging.newMessage.title')}
         LeftComponent={
           <LeftArrow
             height={24}
@@ -112,155 +115,162 @@ const NewMessage = () => {
           />
         }
       />
-      <KeyboardAvoidingView
-        style={styles.keyboardAvoid}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <View style={styles.inputContainer}>
-          <BaseText typography={Typography.bodyMedium.large}>Đến:</BaseText>
-          <BaseTextInput
-            style={styles.toWhomInput}
-            placeholder="Tìm kiếm"
-            typography={Typography.bodyMedium.large}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-        </View>
-        <View style={styles.container}>
-          <View style={[styles.card, styles.cardBack]}>
-            <ScrollView
-              contentContainerStyle={styles.scrollListContent}
-              keyboardShouldPersistTaps="handled"
-            >
-              <View style={styles.sectionPadding}>
-                <BaseText
-                  typography={Typography.bodyBold.large}
-                  onPress={() => {
-                    Navigation.goToNewGroupMessage();
-                  }}
-                >
-                  Nhóm Chat
-                </BaseText>
-                <SizedBox height={24} />
-                <BaseText typography={Typography.bodyBold.large}>
-                  Gợi ý
-                </BaseText>
-              </View>
-
-              <View style={styles.contactList}>
-                {users.map(item => {
-                  const itemAvatar = item.avatarUrl || item.imageUrl;
-                  const itemKey = item.id;
-                  return (
-                    <TouchableOpacity
-                      key={itemKey}
-                      style={styles.contactContainer}
-                      onPress={() => {
-                        setIsFront(true);
-                        setCurrentContact(item);
-                        setConversationId('');
-                      }}
-                    >
-                      <Avatar url={itemAvatar} size={48} disabled />
-                      <View>
-                        <BaseText typography={Typography.bodySemiBold.medium}>
-                          {item.username}
-                        </BaseText>
-                        {item.name && (
-                          <BaseText
-                            typography={Typography.bodyRegular.small}
-                            color={theme.subtext}
-                          >
-                            {item.name}
-                          </BaseText>
-                        )}
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            </ScrollView>
+      <DismissKeyboardView style={styles.keyboardAvoid}>
+        <KeyboardAvoidingView
+          style={styles.keyboardAvoid}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={styles.inputContainer}>
+            <BaseText typography={Typography.bodyMedium.large}>
+              {t('messaging.newMessage.to')}
+            </BaseText>
+            <BaseTextInput
+              style={styles.toWhomInput}
+              placeholder={t('messaging.newMessage.searchPlaceholder')}
+              typography={Typography.bodyMedium.large}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
           </View>
-          <View
-            style={[
-              styles.card,
-              isFront ? styles.cardFrontActive : styles.cardFrontInactive,
-            ]}
-          >
-            <View style={styles.frontContent}>
-              <View style={styles.contactProfileInfo}>
-                <Avatar
-                  url={currentContact?.avatarUrl || currentContact?.imageUrl}
-                  size={80}
-                  id={currentContact?.id}
-                  disabled
-                />
-                <BaseText typography={Typography.bodyBold.large}>
-                  {currentContact?.username}
-                </BaseText>
-                <BaseText>
-                  {currentContact?.follower || 0} người theo dõi -{' '}
-                  {currentContact?.postCount || 0} bài viết
-                </BaseText>
-                <BaseText> Các bạn theo dõi nhau trên Instagram</BaseText>
-                <TouchableOpacity
-                  onPress={() => {
-                    const contactProfileId = currentContact?.id;
-                    if (contactProfileId) {
-                      Navigation.goToUserProfile(contactProfileId);
-                    }
-                  }}
-                  style={styles.viewProfileButton}
-                >
-                  <BaseText style={styles.viewProfileButtonText}>
-                    Xem trang cá nhân
-                  </BaseText>
-                </TouchableOpacity>
-              </View>
-              <View style={styles.messageInput}>
-                {!isTexting && messageContent.trim().length === 0 ? (
-                  <TouchableOpacity style={styles.cameraIcon}>
-                    <CameraLightIcon height={24} width={24} />
-                  </TouchableOpacity>
-                ) : null}
-                <BaseTextInput
-                  placeholder="Nhắn tin.."
-                  style={styles.messageInputField}
-                  value={messageContent}
-                  onFocus={() => {
-                    setIsTexting(true);
-                  }}
-                  onBlur={() => setIsTexting(false)}
-                  onChangeText={setMessageContent}
-                  onSubmitEditing={handleSend}
-                  returnKeyType="send"
-                />
-                {messageContent.trim().length > 0 ? (
-                  <TouchableOpacity
-                    onPress={handleSend}
-                    disabled={isSending}
-                    style={styles.sendButton}
+          <View style={styles.container}>
+            <View style={[styles.card, styles.cardBack]}>
+              <ScrollView
+                contentContainerStyle={styles.scrollListContent}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+              >
+                <View style={styles.sectionPadding}>
+                  <BaseText
+                    typography={Typography.bodyBold.large}
+                    onPress={() => {
+                      Navigation.goToNewGroupMessage();
+                    }}
                   >
-                    {isSending ? (
-                      <ActivityIndicator
-                        size="small"
-                        color={theme.primaryBlue}
-                      />
-                    ) : (
-                      <BaseText
-                        typography={Typography.bodyBold.medium}
-                        color={theme.primaryBlue}
+                    {t('messaging.newMessage.groupChat')}
+                  </BaseText>
+                  <SizedBox height={24} />
+                  <BaseText typography={Typography.bodyBold.large}>
+                    {t('messaging.newMessage.suggestions')}
+                  </BaseText>
+                </View>
+
+                <View style={styles.contactList}>
+                  {users.map(item => {
+                    const itemAvatar = item.avatarUrl || item.imageUrl;
+                    const itemKey = item.id;
+                    return (
+                      <TouchableOpacity
+                        key={itemKey}
+                        style={styles.contactContainer}
+                        onPress={() => {
+                          setIsFront(true);
+                          setCurrentContact(item);
+                          setConversationId('');
+                        }}
                       >
-                        Gửi
-                      </BaseText>
-                    )}
+                        <Avatar url={itemAvatar} size={48} disabled />
+                        <View>
+                          <BaseText typography={Typography.bodySemiBold.medium}>
+                            {item.username}
+                          </BaseText>
+                          {item.name && (
+                            <BaseText
+                              typography={Typography.bodyRegular.small}
+                              color={theme.subtext}
+                            >
+                              {item.name}
+                            </BaseText>
+                          )}
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+            </View>
+            <View
+              style={[
+                styles.card,
+                isFront ? styles.cardFrontActive : styles.cardFrontInactive,
+              ]}
+            >
+              <View style={styles.frontContent}>
+                <View style={styles.contactProfileInfo}>
+                  <Avatar
+                    url={currentContact?.avatarUrl || currentContact?.imageUrl}
+                    size={80}
+                    id={currentContact?.id}
+                    disabled
+                  />
+                  <BaseText typography={Typography.bodyBold.large}>
+                    {currentContact?.username}
+                  </BaseText>
+                  <BaseText>
+                    {t('messaging.newMessage.followersAndPosts', {
+                      followers: currentContact?.follower || 0,
+                      posts: currentContact?.postCount || 0,
+                    })}
+                  </BaseText>
+                  <BaseText>{t('messaging.newMessage.mutualFollow')}</BaseText>
+                  <TouchableOpacity
+                    onPress={() => {
+                      const contactProfileId = currentContact?.id;
+                      if (contactProfileId) {
+                        Navigation.goToUserProfile(contactProfileId);
+                      }
+                    }}
+                    style={styles.viewProfileButton}
+                  >
+                    <BaseText style={styles.viewProfileButtonText}>
+                      {t('messaging.newMessage.viewProfile')}
+                    </BaseText>
                   </TouchableOpacity>
-                ) : null}
+                </View>
+                <View style={styles.messageInput}>
+                  {!isTexting && messageContent.trim().length === 0 ? (
+                    <TouchableOpacity style={styles.cameraIcon}>
+                      <CameraLightIcon height={24} width={24} />
+                    </TouchableOpacity>
+                  ) : null}
+                  <BaseTextInput
+                    placeholder={t('messaging.newMessage.messagePlaceholder')}
+                    style={styles.messageInputField}
+                    value={messageContent}
+                    onFocus={() => {
+                      setIsTexting(true);
+                    }}
+                    onBlur={() => setIsTexting(false)}
+                    onChangeText={setMessageContent}
+                    onSubmitEditing={handleSend}
+                    returnKeyType="send"
+                  />
+                  {messageContent.trim().length > 0 ? (
+                    <TouchableOpacity
+                      onPress={handleSend}
+                      disabled={isSending}
+                      style={styles.sendButton}
+                    >
+                      {isSending ? (
+                        <ActivityIndicator
+                          size="small"
+                          color={theme.primaryBlue}
+                        />
+                      ) : (
+                        <BaseText
+                          typography={Typography.bodyBold.medium}
+                          color={theme.primaryBlue}
+                        >
+                          {t('messaging.newMessage.send')}
+                        </BaseText>
+                      )}
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
               </View>
             </View>
           </View>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </DismissKeyboardView>
     </SafeAreaView>
   );
 };

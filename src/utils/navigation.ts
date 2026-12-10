@@ -1,4 +1,5 @@
 import {
+  CommonActions,
   StackActions,
   createNavigationContainerRef,
 } from '@react-navigation/native';
@@ -76,6 +77,16 @@ export const Navigation = {
     }
   },
 
+  /** Pop the stack back to the inbox tab (e.g. after deleting a chat). */
+  popToMessage: () => {
+    SheetManager.hideAll();
+    if (navigationRef.isReady()) {
+      navigationRef.dispatch(
+        StackActions.popTo('Main', { screen: 'Message' }),
+      );
+    }
+  },
+
   goToExplore: () => {
     SheetManager.hideAll();
     if (navigationRef.isReady()) {
@@ -130,12 +141,63 @@ export const Navigation = {
     }
   },
 
+  /**
+   * Open a conversation scrolled to message `seq`. If that chat is already in
+   * the stack (e.g. Conversation → Detail → Search), pop back to it and merge
+   * the jump into its params; otherwise push it.
+   * Relies on `getId` for the Conversation screen in AuthenticatedNavigator.
+   */
+  goToConversationAt: (
+    id: string,
+    seq: number,
+    name?: string,
+    imageUrl?: string,
+  ) => {
+    SheetManager.hideAll();
+    if (navigationRef.isReady()) {
+      navigationRef.dispatch(
+        CommonActions.navigate({
+          name: 'Conversation',
+          params: {
+            id,
+            jump: { seq, at: Date.now() },
+            // Omit unknown values so `merge` keeps the open chat's name/avatar.
+            ...(name ? { name } : {}),
+            ...(imageUrl ? { imageUrl } : {}),
+          },
+          pop: true,
+          merge: true,
+        }),
+      );
+    }
+  },
+
+  goToConversationSearch: (id: string) => {
+    SheetManager.hideAll();
+    if (navigationRef.isReady()) {
+      navigationRef.navigate('App', {
+        screen: 'ConversationSearch',
+        params: { id },
+      });
+    }
+  },
+
   goToConversationPinned: (id: string) => {
     SheetManager.hideAll();
     if (navigationRef.isReady()) {
       navigationRef.navigate('App', {
         screen: 'ConversationPinned',
         params: { id },
+      });
+    }
+  },
+
+  goToConversationMedia: (conversationId: string) => {
+    SheetManager.hideAll();
+    if (navigationRef.isReady()) {
+      navigationRef.navigate('App', {
+        screen: 'ConversationMedia',
+        params: { conversationId },
       });
     }
   },

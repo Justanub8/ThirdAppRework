@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import React, { useMemo, useCallback, useState } from 'react';
 import {
   View,
@@ -29,6 +30,7 @@ const ConversationNickname = () => {
   const { id } = route.params || {};
 
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = useMemo(() => getStyles(theme), [theme]);
 
   const hitSlop8 = { top: 8, bottom: 8, left: 8, right: 8 };
@@ -67,10 +69,11 @@ const ConversationNickname = () => {
     ({ item }: { item: IConversationMember }) => {
       const user = item.user;
       const hasNickname = Boolean(item.nickname?.trim());
-      const userName = user?.name || user?.username || 'Thành viên';
+      const userName =
+        user?.name || user?.username || t('messaging.nickname.member');
       const nicknameText = hasNickname
         ? item.nickname!.trim()
-        : 'Đặt biệt danh';
+        : t('messaging.nickname.setNickname');
 
       return (
         <TouchableOpacity
@@ -120,6 +123,7 @@ const ConversationNickname = () => {
       theme.blue,
       theme.placeholder,
       theme.text,
+      t,
     ],
   );
 
@@ -136,12 +140,11 @@ const ConversationNickname = () => {
           color={theme.placeholder}
           style={styles.headerInfoText}
         >
-          Mọi người trong cuộc trò chuyện đều có thể nhìn thấy và đặt biệt danh
-          cho nhau.
+          {t('messaging.nickname.hint')}
         </BaseText>
       </View>
     ),
-    [styles.headerInfo, styles.headerInfoText, theme.placeholder],
+    [styles.headerInfo, styles.headerInfoText, theme.placeholder, t],
   );
 
   const renderListEmpty = useCallback(() => {
@@ -158,16 +161,16 @@ const ConversationNickname = () => {
           typography={Typography.bodyRegular.medium}
           color={theme.placeholder}
         >
-          Không tìm thấy thành viên nào
+          {t('messaging.nickname.noMembers')}
         </BaseText>
       </View>
     );
-  }, [isLoading, styles.centerContainer, theme.blue, theme.placeholder]);
+  }, [isLoading, styles.centerContainer, theme.blue, theme.placeholder, t]);
 
   return (
     <SafeAreaView edges={['top']} style={styles.container}>
       <CustomHeader
-        title="Biệt danh"
+        title={t('messaging.nickname.title')}
         LeftComponent={
           <TouchableOpacity
             onPress={() => Navigation.goBack()}
@@ -192,14 +195,14 @@ const ConversationNickname = () => {
       <InputPopUp
         visible={isNicknameModalVisible}
         onClose={() => setIsNicknameModalVisible(false)}
-        title="Chỉnh sửa biệt danh"
-        description="Tất cả mọi người đều nhìn thấy biệt danh trong cuộc trò chuyện"
-        placeholder="Nhập biệt danh..."
+        title={t('messaging.nickname.editTitle')}
+        description={t('messaging.nickname.editDescription')}
+        placeholder={t('messaging.nickname.inputPlaceholder')}
         initialValue={
           currentMember?.nickname || currentMember?.user?.name || ''
         }
-        confirmText="Lưu"
-        cancelText="Hủy"
+        confirmText={t('common.save')}
+        cancelText={t('common.cancel')}
         allowEmpty={true}
         isLoading={updateMemberNickname.isPending}
         onConfirm={handleChangeNickname}

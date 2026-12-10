@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import {
   View,
   Image,
@@ -24,6 +25,7 @@ import {
   UnmutedIcon,
 } from '~/assets/svgs';
 import { BaseText } from '~/components/rn-components';
+import { DismissKeyboardView } from '~/components/inputs';
 import { Typography } from '~/constants';
 import { Navigation, isVideoMedia } from '~/utils';
 import { usePostMutation, useTheme, Theme } from '~/hooks';
@@ -33,6 +35,7 @@ import CreatePostVideo from './components/CreatePostVideo';
 type RouteProps = RouteProp<AuthenticatedStackParamList, 'CreatePost'>;
 
 const CreatePost = () => {
+  const { t } = useTranslation();
   const { theme } = useTheme();
   const styles = React.useMemo(() => getStyles(theme), [theme]);
   const { top } = useSafeAreaInsets();
@@ -66,10 +69,14 @@ const CreatePost = () => {
       const finalType = isVideo ? 'video' : 'image';
 
       await createPost.mutateAsync({
-        caption: caption.trim() || (isVideo ? 'Video mới' : 'Bài viết mới'),
+        caption:
+          caption.trim() ||
+          (isVideo
+            ? t('create.post.newVideoCaption')
+            : t('create.post.newPostCaption')),
         media: [{ url: uploadedUrl, type: finalType }],
       });
-      Alert.alert('Thành công', 'Đã tạo bài viết mới thành công!', [
+      Alert.alert(t('create.success'), t('create.post.createSuccess'), [
         {
           text: 'OK',
           onPress: () => {
@@ -80,10 +87,10 @@ const CreatePost = () => {
     } catch (error: any) {
       console.log('Error creating post:', error);
       Alert.alert(
-        'Lỗi',
+        t('common.error'),
         error?.response?.data?.message ||
           error?.message ||
-          'Không thể tạo bài viết',
+          t('create.post.createFailed'),
       );
     } finally {
       setIsUploading(false);
@@ -133,7 +140,7 @@ const CreatePost = () => {
         </View>
       </View>
 
-      <View style={styles.imageWrapper}>
+      <DismissKeyboardView style={styles.imageWrapper}>
         {isVideo ? (
           hasVideoError ? (
             <View style={[styles.mainImage, styles.errorContainer]}>
@@ -141,7 +148,7 @@ const CreatePost = () => {
                 color={theme.white}
                 typography={Typography.bodyMedium.medium}
               >
-                Không thể phát nội dung
+                {t('create.cannotPlay')}
               </BaseText>
             </View>
           ) : (
@@ -158,7 +165,7 @@ const CreatePost = () => {
         {showCaptionInput && (
           <View style={styles.captionOverlay}>
             <TextInput
-              placeholder="Caption cho bài đăng"
+              placeholder={t('create.post.captionPlaceholder')}
               placeholderTextColor={theme.placeholder}
               value={caption}
               onChangeText={setCaption}
@@ -168,7 +175,7 @@ const CreatePost = () => {
             />
           </View>
         )}
-      </View>
+      </DismissKeyboardView>
 
       <View style={styles.bottomBar}>
         <TouchableOpacity style={styles.storyButton}>
